@@ -49,14 +49,22 @@ select {
   outline-offset: 2px;
 }
 
-button,
-a,
-input,
-textarea,
-select {
-  border-radius: 2px;
-  color: var(--color-paper);
-  color-scheme: dark;
+@layer base {
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    border-radius: 2px;
+    color: inherit;
+    background-color: transparent;
+  }
+
+  input,
+  textarea,
+  select {
+    color-scheme: dark;
+  }
 }
 
 .lab-grid {
