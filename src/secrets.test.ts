@@ -28,8 +28,8 @@ describe('cloudflare secrets stay out of the client', () => {
     expect(ignored('.dev.vars')).toBe(true)
     expect(ignored('.dev.vars.example')).toBe(false)
     expect(ignored('cloudflare.local')).toBe(true)
-    expect(ignored('cloudflare.local.example')).toBe(false)
-    const visible = readFileSync(path.join(root, 'cloudflare.local.example'), 'utf8')
+    expect(ignored('cloudflare/ключи.txt')).toBe(false)
+    const visible = readFileSync(path.join(root, 'cloudflare/ключи.txt'), 'utf8')
     for (const line of visible.split('\n')) {
       if (!line.includes('=') || line.trim().startsWith('#')) continue
       expect(line.slice(line.indexOf('=') + 1).trim()).toBe('')

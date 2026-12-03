@@ -1,22 +1,16 @@
 import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 
-const example = 'cloudflare.local.example'
-const local = 'cloudflare.local'
+const keys = 'cloudflare/ключи.txt'
 const devVars = '.dev.vars'
 
-if (!existsSync(example)) {
-  console.error('В корне нет cloudflare.local.example')
+if (!existsSync(keys)) {
+  console.error('Нет файла cloudflare/ключи.txt')
   process.exit(1)
 }
 
-if (!existsSync(local)) {
-  copyFileSync(example, local)
-  console.log('Создан файл cloudflare.local в корне проекта.')
-}
+copyFileSync(keys, devVars)
 
-copyFileSync(local, devVars)
-
-const filled = readFileSync(local, 'utf8')
+const filled = readFileSync(keys, 'utf8')
   .split('\n')
   .map((line) => line.trim())
   .filter((line) => line && !line.startsWith('#') && line.includes('='))
@@ -24,5 +18,5 @@ const filled = readFileSync(local, 'utf8')
   .filter(Boolean)
 
 if (filled.length < 2) {
-  console.log('Открой cloudflare.local и впиши токен и Account ID после знака =. Файл остаётся только на твоём компьютере.')
+  console.log('Открой папку cloudflare и файл ключи.txt. Впиши токен и Account ID после знака =.')
 }
