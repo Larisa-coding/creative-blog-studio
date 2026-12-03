@@ -8,15 +8,27 @@ export const INTENSITY = {
 } as const satisfies Record<Intensity, { minSilence: number; pad: number; minClip: number; maxClip: number; breath: number }>
 
 const THEMES: { id: ThemeId; words: string[] }[] = [
+  { id: 'money', words: ['деньг', 'цена', 'цене', 'цену', 'цены', 'скидк', 'рубл', 'доход', 'бюджет', 'дорого', 'дешев', 'оплат'] },
+  { id: 'food', words: ['еда', 'рецепт', 'вкус', 'кухн', 'готов', 'завтрак', 'ужин', 'кофе', 'чай'] },
+  { id: 'heart', words: ['люб', 'сердц', 'счаст', 'улыб', 'нежн', 'обним'] },
+  { id: 'sport', words: ['спорт', 'тренир', 'пробеж', 'мышц', 'зал', 'фитнес'] },
+  { id: 'question', words: ['почему', 'зачем', 'вопрос', 'как же', 'неужели'] },
+  { id: 'alert', words: ['важно', 'ошиб', 'нельзя', 'стоп', 'осторож', 'секрет', 'вниман'] },
+  { id: 'clock', words: ['час', 'минут', 'секунд', 'завтра', 'вчера', 'сейчас', 'утро', 'вечер', 'ночь'] },
+  { id: 'home', words: ['квартир', 'комнат', 'уют', 'дом'] },
+  { id: 'music', words: ['музык', 'песн', 'ритм', 'мелоди', 'звук'] },
+  { id: 'health', words: ['здоров', 'сон', 'витамин', 'самочув'] },
+  { id: 'shop', words: ['магазин', 'покуп', 'заказ', 'корзин', 'доставк'] },
+  { id: 'laugh', words: ['шутк', 'смех', 'смешн', 'прикол', 'хаха', 'угар'] },
   { id: 'business', words: ['бизнес', 'клиент', 'продаж', 'бренд', 'рынок', 'прибыл', 'офер'] },
   { id: 'work', words: ['работ', 'задач', 'команд', 'офис', 'проект', 'дедлайн', 'созвон'] },
   { id: 'city', words: ['город', 'улиц', 'метро', 'москв', 'район', 'кафе'] },
   { id: 'tech', words: ['код', 'приложен', 'алгоритм', 'сервер', 'данн', 'технолог', 'ии'] },
   { id: 'nature', words: ['природ', 'лес', 'море', 'гор', 'небо', 'рассвет'] },
-  { id: 'travel', words: ['путешеств', 'поезд', 'самол', 'отель', 'маршрут', 'билет'] },
+  { id: 'travel', words: ['путешеств', 'поезд', 'самол', 'отель', 'маршрут', 'билет', 'дорог'] },
   { id: 'study', words: ['урок', 'учеб', 'курс', 'студент', 'знан', 'разбер'] },
   { id: 'creative', words: ['дизайн', 'кадр', 'цвет', 'шрифт', 'творч', 'монтаж'] },
-  { id: 'daily', words: ['утро', 'день', 'привычк', 'дом', 'кофе', 'семь'] },
+  { id: 'daily', words: ['привычк', 'семь', 'день'] },
   { id: 'abstract', words: ['смысл', 'идея', 'атмосфер', 'чувств', 'мысл'] },
 ]
 
@@ -24,10 +36,14 @@ export const detectTheme = (text: string): ThemeId | null => {
   const haystack = text.toLowerCase()
   let best: { id: ThemeId; score: number } | null = null
   for (const theme of THEMES) {
-    const score = theme.words.reduce((sum, word) => (haystack.includes(word) ? sum + 1 : sum), 0)
+    const score = theme.words.reduce((sum, word) => (haystack.includes(word) ? sum + word.length : sum), 0)
     if (score > 0 && (!best || score > best.score)) best = { id: theme.id, score }
   }
-  return best?.id ?? null
+  if (best) return best.id
+  if (/[?？]/.test(text)) return 'question'
+  if (/[!！]/.test(text)) return 'alert'
+  if (/\d/.test(text)) return 'clock'
+  return null
 }
 
 const clampRegion = (start: number, end: number, trimStart: number, trimEnd: number) => ({
@@ -154,8 +170,8 @@ export const buildEditSegments = (input: {
         kind: text ? 'speech' : 'manual',
         status: 'keep' as const,
         insert:
-          theme && duration > 2.2
-            ? { offset: Math.min(0.8, duration * 0.28), duration: Math.min(1.15, duration * 0.4), theme }
+          theme && duration > 1.6
+            ? { offset: Math.min(0.7, duration * 0.22), duration: Math.min(1.2, Math.max(0.7, duration * 0.38)), theme }
             : null,
         timing,
       }

@@ -7,7 +7,7 @@ import { deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, 
 import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
 import { probeMedia, ProbeError } from '@/engines/media/probe'
 import { renderReel } from '@/engines/media/renderReel'
-import { INSERT_LABELS } from '@/engines/rendering/inserts'
+import { drawInsert, INSERT_LABELS } from '@/engines/rendering/inserts'
 import { analyzeSpeech } from '@/engines/audio/workerClient'
 import { intensityVad } from '@/engines/audio/vad'
 import { readMonoAudio } from '@/engines/media/probe'
@@ -45,7 +45,10 @@ export const ReelsEditorPage = () => {
   const job = useJobStore()
   const entitlements = entitlementsFor('free')
 
+  const insertCanvas = useRef<HTMLCanvasElement>(null)
+
   useEffect(() => {
+    void ensureFonts(['Unbounded'])
     void detectCapabilities().then(setCaps)
     void getProject(projectId).then(async (record) => {
       if (!record || record.kind !== 'reel') return
@@ -105,18 +108,31 @@ export const ReelsEditorPage = () => {
     return () => cancelAnimationFrame(frame)
   }, [playing, duration])
 
+  const sourceId = hit?.segment.sourceId ?? ''
+  const segmentId = hit?.segment.id ?? ''
+  const sourceTime = hit?.sourceTime ?? 0
+
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !hit) return
-    const url = urls[hit.segment.sourceId]
-    if (url && video.dataset.sourceId !== hit.segment.sourceId) {
+    if (!video || !sourceId) return
+    const url = urls[sourceId]
+    if (url && video.dataset.sourceId !== sourceId) {
       video.src = url
-      video.dataset.sourceId = hit.segment.sourceId
+      video.dataset.sourceId = sourceId
     }
-    if (Math.abs(video.currentTime - hit.sourceTime) > 0.18) video.currentTime = hit.sourceTime
-    if (playing) void video.play().catch(() => setPlaying(false))
-    else video.pause()
-  }, [hit, playing, urls])
+    video.playbackRate = doc?.speed ?? 1
+    const segmentChanged = video.dataset.segmentId !== segmentId
+    const drift = Math.abs(video.currentTime - sourceTime)
+    if (!playing || segmentChanged || drift > 0.45) {
+      if (drift > 0.05) video.currentTime = sourceTime
+    }
+    video.dataset.segmentId = segmentId
+    if (playing) {
+      if (video.paused) void video.play().catch(() => setPlaying(false))
+      return
+    }
+    video.pause()
+  }, [doc?.speed, playing, segmentId, sourceId, sourceTime, urls])
 
   const dropzone = useDropzone({
     accept: { 'video/*': ['.mp4', '.mov', '.webm'] },
@@ -433,6 +449,25 @@ export const ReelsEditorPage = () => {
     await exportVideo()
   }
 
+  const insertTheme =
+    hit?.segment.insert &&
+    hit.local >= hit.segment.insert.offset &&
+    hit.local <= hit.segment.insert.offset + hit.segment.insert.duration
+      ? hit.segment.insert.theme
+      : null
+
+  useEffect(() => {
+    const canvas = insertCanvas.current
+    if (!canvas || !insertTheme) return
+    const context = canvas.getContext('2d')
+    if (!context) return
+    if (canvas.width !== 360 || canvas.height !== 640) {
+      canvas.width = 360
+      canvas.height = 640
+    }
+    drawInsert(context, insertTheme, canvas.width, canvas.height, time)
+  }, [insertTheme, time])
+
   const lines = useMemo(() => {
     if (!hit) return []
     return layoutSubtitle({
@@ -453,8 +488,8 @@ export const ReelsEditorPage = () => {
   if (!doc) return <p className="p-8 text-muted">Загружаем ролик…</p>
 
   return (
-    <div className="grid gap-4 px-4 py-6 lg:grid-cols-[320px_1fr_300px]">
-      <section>
+    <div className="grid min-w-0 gap-4 overflow-x-clip px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
+      <section className="min-w-0">
         <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label="Название ролика" value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
         <p className="mt-2 text-xs text-muted">
           {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? 'да' : 'нет'} · WebGPU ${caps.webgpu ? 'да' : 'нет'} · Worker ${caps.workers ? 'да' : 'нет'}` : 'Проверяем устройство…'}
@@ -470,7 +505,7 @@ export const ReelsEditorPage = () => {
             <li key={source.id} className="border border-line p-2 text-xs">
               <video src={urls[source.id]} className="mb-2 h-20 w-full bg-black object-cover" muted />
               <p>{source.name}</p>
-              <p className="text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · звук {source.hasAudio ? source.audioCodec : 'нет'}</p>
+              <p className="break-words text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · звук {source.hasAudio ? source.audioCodec : 'нет'}</p>
               <div className="mt-1 flex gap-2">
                 <button type="button" onClick={() => update((current) => {
                   const next = current.sources.slice()
@@ -498,10 +533,11 @@ export const ReelsEditorPage = () => {
           ))}
         </ul>
       </section>
-      <section>
-        <div className={`mx-auto bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: previewFilter(doc.grade, doc.retouch) }}>
+      <section className="min-w-0">
+        <div className={`mx-auto w-full overflow-hidden bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: previewFilter(doc.grade, doc.retouch) }}>
           <div className="relative h-full">
             <video ref={videoRef} className="h-full w-full object-cover" playsInline />
+            {insertTheme && <canvas ref={insertCanvas} className="absolute inset-0 h-full w-full" aria-hidden />}
             <div className="pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center">
               {lines.map((line, index) => (
                 <p key={index} className="text-lg font-bold" style={{ fontFamily: (SUBTITLE_STYLES.find((style) => style.id === doc.subtitleStyle)?.font ?? 'Manrope') }}>
@@ -528,12 +564,14 @@ export const ReelsEditorPage = () => {
             {entitlements.watermarkVideo && <p className="absolute bottom-3 left-3 text-[10px] tracking-widest text-paper">CREATIVE STUDIO</p>}
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-3">
-          <Button onClick={() => setPlaying((value) => !value)}>{playing ? 'Пауза' : 'Превью нарезки'}</Button>
-          <input aria-label="Позиция" type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="flex-1" />
-          <span className="font-mono text-xs">{formatClock(time)} / {formatClock(duration)}</span>
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <Button className="shrink-0" onClick={() => setPlaying((value) => !value)}>{playing ? 'Пауза' : 'Превью'}</Button>
+            <span className="font-mono text-xs tabular-nums">{formatClock(time)} / {formatClock(duration)}</span>
+          </div>
+          <input aria-label="Позиция" type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="block w-full" />
         </div>
-        <div className="mt-4 flex gap-1 overflow-x-auto">
+        <div className="mt-4 flex min-w-0 touch-pan-x gap-1 overflow-x-auto">
           {keptSegments(doc.segments).map((segment) => (
             <button
               key={segment.id}
@@ -558,7 +596,7 @@ export const ReelsEditorPage = () => {
           <video className="mt-4 w-full" src={outputUrl} controls controlsList="nodownload" playsInline />
         )}
       </section>
-      <aside className="space-y-3 text-sm">
+      <aside className="min-w-0 space-y-3 text-sm">
         <label className="block">Тема ролика
           <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label="Тема ролика" value={topic} onChange={(event) => setTopic(event.target.value)} />
         </label>
@@ -619,7 +657,7 @@ export const ReelsEditorPage = () => {
             {SUBTITLE_STYLES.map((style) => <option key={style.id} value={style.id}>{style.name}{style.pro ? ' · PRO' : ''}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.inserts} onChange={(event) => update((current) => ({ ...current, inserts: event.target.checked }))} /> Графические вставки по словам</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.inserts} onChange={(event) => update((current) => ({ ...current, inserts: event.target.checked }))} /> Врезки по смыслу</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={doc.voice.denoise} onChange={(event) => update((current) => ({ ...current, voice: { ...current.voice, denoise: event.target.checked } }))} /> Снижение стационарного шума</label>
         <div className="flex gap-2">
           <select aria-label="Модель распознавания" className="border border-line bg-ink px-2" value={model} onChange={(event) => setModel(event.target.value as AsrSize)}>
