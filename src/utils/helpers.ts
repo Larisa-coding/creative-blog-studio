@@ -6,19 +6,53 @@ export const cx = (...parts: Array<string | false | null | undefined>): string =
 export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
-export const saveMediaFile = async (blob: Blob, filename: string, title: string): Promise<'shared' | 'file'> => {
-  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' })
-  const phone = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024
-  if (phone && typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ files: [file], title })
-      return 'shared'
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') throw error
-    }
-  }
-  downloadBlob(file, filename)
+export type SaveTarget = 'gallery' | 'file'
+
+export const saveTarget = (signals: {
+  ios: boolean
+  android: boolean
+  coarse: boolean
+  narrow: boolean
+  touch: boolean
+}): SaveTarget => {
+  if (signals.ios || signals.android) return 'gallery'
+  if (signals.coarse || (signals.touch && signals.narrow)) return 'gallery'
   return 'file'
+}
+
+export const readSaveTarget = (): SaveTarget => {
+  const ua = navigator.userAgent
+  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const android = /Android/i.test(ua)
+  return saveTarget({
+    ios,
+    android,
+    coarse: window.matchMedia('(pointer: coarse)').matches,
+    narrow: window.innerWidth < 1024,
+    touch: navigator.maxTouchPoints > 0,
+  })
+}
+
+export const asVideoFile = (blob: Blob, filename: string): File => {
+  const webm = blob.type === 'video/webm' || /\.webm$/i.test(filename)
+  const type = webm ? 'video/webm' : 'video/mp4'
+  const base = filename.replace(/\.(mp4|webm)$/i, '') || 'creative-studio'
+  return new File([blob], `${base}.${webm ? 'webm' : 'mp4'}`, { type })
+}
+
+export type ShareOutcome = 'shared' | 'cancelled' | 'blocked'
+
+export const shareVideoFile = async (file: File, title: string): Promise<ShareOutcome> => {
+  if (typeof navigator.share !== 'function') return 'blocked'
+  const data: ShareData = { files: [file], title }
+  if (typeof navigator.canShare === 'function' && !navigator.canShare(data)) return 'blocked'
+  try {
+    await navigator.share(data)
+    return 'shared'
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
+    return 'blocked'
+  }
 }
 
 export const downloadBlob = (blob: Blob, filename: string): void => {
