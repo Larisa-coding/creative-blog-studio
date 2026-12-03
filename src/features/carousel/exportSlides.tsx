@@ -7,7 +7,8 @@ import { buildPdf } from '@/features/carousel/pdf'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import type { CarouselDocument } from '@/types/scene'
 import { ensureFonts } from '@/services/fonts'
-import { downloadBlob, safeFileName } from '@/utils/helpers'
+import { renderMovingSlide, slideIsMotion } from '@/features/carousel/motionExport'
+import { asVideoFile, downloadBlob, readSaveTarget, safeFileName } from '@/utils/helpers'
 
 const renderSlideBlob = async (
   doc: CarouselDocument,
@@ -100,6 +101,12 @@ export const exportCarousel = async (
     if (kind === 'zip' || indexes.length > 1) {
       const zip = new JSZip()
       for (const index of indexes) {
+        const slide = ready.slides[index]
+        if (slide && (await slideIsMotion(slide, loaded.sources))) {
+          const motion = await renderMovingSlide(ready, index, loaded.sources)
+          zip.file(`${String(index + 1).padStart(2, '0')}.${motion.extension}`, motion.blob)
+          continue
+        }
         const blob = await renderSlideBlob(ready, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, loaded.sources)
         zip.file(`${String(index + 1).padStart(2, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`, blob)
       }
@@ -138,30 +145,54 @@ export const savePdf = async (
   return 'files'
 }
 
+export type SavedSlides = { mode: 'shared' | 'files' | 'needs-tap'; files: File[] }
+
+const deliverSlides = async (files: File[], name: string): Promise<SavedSlides> => {
+  const moving = files.some((file) => file.type.startsWith('video/'))
+  const phone = readSaveTarget() === 'gallery'
+  if (phone && typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files, title: name })
+      return { mode: 'shared', files }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      if (moving) return { mode: 'needs-tap', files }
+    }
+  }
+  if (moving && phone) return { mode: 'needs-tap', files }
+  for (const file of files) {
+    downloadBlob(file, file.name)
+    await new Promise((resolve) => window.setTimeout(resolve, 350))
+  }
+  return { mode: 'files', files }
+}
+
 export const saveSlidePictures = async (
   doc: CarouselDocument,
   quality: number,
   name: string,
   imageSources?: Record<string, string>,
-): Promise<'shared' | 'files'> => {
+  onlyIndex?: number,
+  onProgress?: (label: string) => void,
+): Promise<SavedSlides> => {
   const ready = copyPhotoOntoEverySlide(doc)
   const loaded = await storedImageSources(ready, imageSources)
   const files: File[] = []
+  const indexes = onlyIndex === undefined ? ready.slides.map((_, index) => index) : [onlyIndex]
   try {
-    for (let index = 0; index < ready.slides.length; index += 1) {
+    for (const index of indexes) {
+      const slide = ready.slides[index]
+      if (slide && (await slideIsMotion(slide, loaded.sources))) {
+        onProgress?.(`Собираем ролик слайда ${index + 1}`)
+        const motion = await renderMovingSlide(ready, index, loaded.sources, onProgress)
+        files.push(asVideoFile(motion.blob, `${String(index + 1).padStart(2, '0')}.${motion.extension}`))
+        continue
+      }
       const blob = await renderSlideBlob(ready, index, 'image/png', quality, loaded.sources)
       files.push(new File([blob], `${String(index + 1).padStart(2, '0')}.png`, { type: 'image/png' }))
     }
   } finally {
     releaseSources(loaded.created)
   }
-  if (typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
-    await navigator.share({ files, title: name })
-    return 'shared'
-  }
-  for (const file of files) {
-    downloadBlob(file, safeFileName(`${name}-${file.name.replace(/\.png$/, '')}`, 'png'))
-    await new Promise((resolve) => window.setTimeout(resolve, 450))
-  }
-  return 'files'
+  return deliverSlides(files, name)
 }

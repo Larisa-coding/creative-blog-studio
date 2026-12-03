@@ -28,7 +28,7 @@ import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
-import { downloadBlob, id, safeFileName } from '@/utils/helpers'
+import { downloadBlob, id, readSaveTarget, safeFileName, shareVideoFile } from '@/utils/helpers'
 import { fontHasCyrillic, isFontKind, isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
 import { FilePick } from '@/components/FilePick'
 import { Button } from '@/components/ui'
@@ -39,6 +39,7 @@ export const CarouselEditorPage = () => {
   const { projectId = '' } = useParams()
   const navigate = useNavigate()
   const [name, setName] = useState('Карусель')
+  const [galleryFiles, setGalleryFiles] = useState<File[] | null>(null)
   const [doc, setDoc] = useState<CarouselDocument | null>(null)
   const [past, setPast] = useState<CarouselDocument[]>([])
   const [future, setFuture] = useState<CarouselDocument[]>([])
@@ -206,15 +207,51 @@ export const CarouselEditorPage = () => {
       })
   }
 
-  const savePictures = () => {
-    void saveSlidePictures(doc, quality, name)
-      .then((mode) => {
-        if (mode === 'files') toast('Слайды сохраняются картинками по очереди')
+  const savePack = (onlyIndex?: number) => {
+    setGalleryFiles(null)
+    void saveSlidePictures(doc, quality, name, undefined, onlyIndex, (label) => {
+      toast.loading(label, { id: 'carousel-motion' })
+    })
+      .then((saved) => {
+        toast.dismiss('carousel-motion')
+        const moving = saved.files.some((file) => file.type.startsWith('video/'))
+        if (saved.mode === 'needs-tap') {
+          setGalleryFiles(saved.files)
+          toast('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».')
+          return
+        }
+        if (saved.mode === 'files') toast(moving ? 'Ролик сохраняется на устройство' : 'Слайды сохраняются картинками по очереди')
+        if (saved.mode === 'shared' && moving) toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
       })
       .catch((error: unknown) => {
+        toast.dismiss('carousel-motion')
         if (error instanceof DOMException && error.name === 'AbortError') return
         toast.error(error instanceof Error ? error.message : 'Экспорт не удался')
       })
+  }
+
+  const savePictures = () => savePack()
+
+  const saveToGallery = () => {
+    if (!galleryFiles?.length) return
+    const moving = galleryFiles.filter((file) => file.type.startsWith('video/'))
+    const pack = moving.length ? moving : galleryFiles
+    void (async () => {
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: pack })) {
+        try {
+          await navigator.share({ files: pack, title: name })
+          toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+          return
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') return
+        }
+      }
+      const outcome = await shareVideoFile(pack[0]!, name)
+      if (outcome === 'blocked' && readSaveTarget() !== 'gallery') {
+        for (const file of pack) downloadBlob(file, file.name)
+      }
+      if (outcome === 'blocked') toast.error('Меню сохранения не открылось. Нажмите кнопку ещё раз.')
+    })()
   }
 
   const openReel = () => {
@@ -354,7 +391,8 @@ export const CarouselEditorPage = () => {
         <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
           <Button tone="paper" onClick={saveDocumentPdf}>Скачать PDF</Button>
           <Button tone="paper" onClick={savePictures}>Скачать слайды</Button>
-          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
+          {galleryFiles && <Button className="col-span-2" onClick={saveToGallery}>Сохранить в галерею</Button>}
+          <Button tone="ghost" onClick={() => savePack(slideIndex)}>Скачать этот слайд</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
@@ -370,10 +408,12 @@ export const CarouselEditorPage = () => {
           <div className="lg:hidden">
             <Button tone="paper" className="w-full" onClick={savePictures}>Скачать слайды</Button>
           </div>
-          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
+          <Button tone="ghost" onClick={() => savePack(slideIndex)}>Скачать этот слайд</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
+          {galleryFiles && <Button className="col-span-2" onClick={saveToGallery}>Сохранить в галерею</Button>}
         </div>
+        <p className="mt-3 text-xs text-muted">Слайд с видео скачивается роликом без звука. Его можно выложить. JPG остаётся одним кадром.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button tone="ghost" onClick={() => updateSelected({ locked: !selectedObjects[0]?.locked })}>Замок</Button>
           <Button tone="ghost" onClick={() => { const result = duplicateObjects(doc, slideIndex, selected); commit(result.doc); setSelected(result.ids) }}>Дубль</Button>
