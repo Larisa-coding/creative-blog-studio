@@ -43,6 +43,7 @@ export type RenderRequest = {
   watermark: boolean
   hook: string
   endLine: string
+  retouch: number
   quality: RenderQuality
   signal: AbortSignal
   onProgress: (progress: number, label: string) => void
@@ -366,6 +367,10 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
   if (audioSource) output.addAudioTrack(audioSource)
   await output.start()
 
+  const soft = document.createElement('canvas')
+  soft.width = request.width
+  soft.height = request.height
+  const softContext = soft.getContext('2d')
   const opened = new Map<string, Awaited<ReturnType<typeof openVideoTrack>>>()
   const sinks = new Map<string, CanvasSink>()
   let frameIndex = 0
@@ -407,6 +412,17 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
           context.filter = gradeById(request.grade).filter
           context.drawImage(wrapped.canvas, 0, 0, request.width, request.height)
           context.restore()
+          const retouch = Math.min(1, Math.max(0, request.retouch))
+          if (retouch > 0 && softContext) {
+            softContext.clearRect(0, 0, request.width, request.height)
+            softContext.filter = `blur(${(6 + retouch * 10).toFixed(1)}px)`
+            softContext.drawImage(wrapped.canvas, 0, 0, request.width, request.height)
+            softContext.filter = 'none'
+            context.save()
+            context.globalAlpha = retouch * 0.38
+            context.drawImage(soft, 0, 0)
+            context.restore()
+          }
           paintGrade(context, request.width, request.height, request.grade)
         } else {
           context.fillStyle = '#141311'

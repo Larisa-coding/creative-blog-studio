@@ -33,3 +33,11 @@ export const GRADES: Grade[] = [
 export const gradeById = (id: string): Grade => GRADES.find((grade) => grade.id === id) ?? GRADES[1]!
 
 export const cssFilterFor = (id: string): string => gradeById(id).filter
+
+export const previewFilter = (gradeId: string, retouch: number): string => {
+  const grade = cssFilterFor(gradeId)
+  const amount = Math.min(1, Math.max(0, retouch))
+  if (amount <= 0) return grade
+  const soft = `blur(${(amount * 0.65).toFixed(2)}px) brightness(${(1 + amount * 0.04).toFixed(3)}) saturate(${(1 + amount * 0.06).toFixed(3)})`
+  return grade === 'none' ? soft : `${grade} ${soft}`
+}

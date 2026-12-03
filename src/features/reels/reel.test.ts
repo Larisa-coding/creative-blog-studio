@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { parseReelCopy } from '@/features/reels/draftReel'
 import { applyLook, REEL_LOOKS } from '@/features/reels/looks'
 import { emptyReel, normalizeReel } from '@/features/reels/document'
-import { estimateWords } from '@/engines/rendering/plan'
+import { estimateWords, outputDuration, stitchSources } from '@/engines/rendering/plan'
+import { previewFilter } from '@/engines/rendering/grades'
 
 describe('reel copy and looks', () => {
   it('reads a hook, captions and a last line', () => {
@@ -29,6 +30,22 @@ describe('reel copy and looks', () => {
     const reel = normalizeReel(legacy)
     expect(reel.hook).toBe('')
     expect(reel.look).toBe('karaoke')
+  })
+
+  it('stitches clips in the listed order and keeps trims', () => {
+    const segments = stitchSources([
+      { id: 'second', trimStart: 1, trimEnd: 4 },
+      { id: 'first', trimStart: 0, trimEnd: 2 },
+    ])
+    expect(segments.map((segment) => segment.sourceId)).toEqual(['second', 'first'])
+    expect(segments[0]).toMatchObject({ start: 1, end: 4, status: 'keep' })
+    expect(outputDuration(segments)).toBe(5)
+  })
+
+  it('softens the preview when retouch is on', () => {
+    expect(previewFilter('natural', 0)).not.toContain('blur')
+    expect(previewFilter('natural', 0.3)).toContain('blur')
+    expect(normalizeReel({ ...emptyReel(), retouch: 4 }).retouch).toBe(1)
   })
 
   it('spreads caption words across the clip', () => {

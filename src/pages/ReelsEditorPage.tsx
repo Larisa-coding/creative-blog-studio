@@ -11,8 +11,8 @@ import { INSERT_LABELS } from '@/engines/rendering/inserts'
 import { analyzeSpeech } from '@/engines/audio/workerClient'
 import { intensityVad } from '@/engines/audio/vad'
 import { readMonoAudio } from '@/engines/media/probe'
-import { GRADES, cssFilterFor } from '@/engines/rendering/grades'
-import { alignPlainText, buildEditSegments, estimateWords, keptSegments, mapOutputTime, moveSegment, outputDuration } from '@/engines/rendering/plan'
+import { GRADES, previewFilter } from '@/engines/rendering/grades'
+import { alignPlainText, buildEditSegments, estimateWords, keptSegments, mapOutputTime, moveSegment, outputDuration, stitchSources } from '@/engines/rendering/plan'
 import { SUBTITLE_STYLES, layoutSubtitle } from '@/engines/rendering/subtitles'
 import { ASR_MODELS, transcribePcm, type AsrSize } from '@/engines/transcription/transcribe'
 import { draftReelCopy } from '@/features/reels/draftReel'
@@ -345,6 +345,7 @@ export const ReelsEditorPage = () => {
         music,
         hook: doc.hook,
         endLine: doc.endLine,
+        retouch: doc.retouch,
         watermark: entitlements.watermarkVideo,
         quality: mode === 'performance' ? 'high' : 'medium',
         signal: controller.signal,
@@ -399,17 +400,35 @@ export const ReelsEditorPage = () => {
           {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? 'да' : 'нет'} · WebGPU ${caps.webgpu ? 'да' : 'нет'} · Worker ${caps.workers ? 'да' : 'нет'}` : 'Проверяем устройство…'}
         </p>
         <div {...dropzone.getRootProps()} className="mt-4 border border-dashed border-line p-4">
-          <p>Перетащите MP4, MOV или WebM. Файлы остаются в браузере.</p>
+          <p>Добавьте несколько роликов. «Склеить ролики» ставит их друг за другом, сверху вниз.</p>
           <div className="mt-3">
             <FilePick label="Добавить видео" accept="video/mp4,video/quicktime,video/webm,video/*" multiple onFiles={(files) => void addFiles(files)} />
           </div>
         </div>
         <ul className="mt-4 space-y-3">
-          {doc.sources.map((source) => (
+          {doc.sources.map((source, index) => (
             <li key={source.id} className="border border-line p-2 text-xs">
               <video src={urls[source.id]} className="mb-2 h-20 w-full bg-black object-cover" muted />
               <p>{source.name}</p>
               <p className="text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · звук {source.hasAudio ? source.audioCodec : 'нет'}</p>
+              <div className="mt-1 flex gap-2">
+                <button type="button" onClick={() => update((current) => {
+                  const next = current.sources.slice()
+                  const target = index - 1
+                  if (!next[index] || !next[target]) return current
+                  const [item] = next.splice(index, 1)
+                  next.splice(target, 0, item!)
+                  return { ...current, sources: next }
+                })}>Выше</button>
+                <button type="button" onClick={() => update((current) => {
+                  const next = current.sources.slice()
+                  const target = index + 1
+                  if (!next[index] || !next[target]) return current
+                  const [item] = next.splice(index, 1)
+                  next.splice(target, 0, item!)
+                  return { ...current, sources: next }
+                })}>Ниже</button>
+              </div>
               <label className="mt-1 block">
                 Начало
                 <input type="range" min={0} max={source.duration} step={0.1} value={source.trimStart} onChange={(event) => update((current) => ({ ...current, sources: current.sources.map((item) => item.id === source.id ? { ...item, trimStart: Number(event.target.value) } : item) }))} />
@@ -420,7 +439,7 @@ export const ReelsEditorPage = () => {
         </ul>
       </section>
       <section>
-        <div className={`mx-auto bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: cssFilterFor(doc.grade) }}>
+        <div className={`mx-auto bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: previewFilter(doc.grade, doc.retouch) }}>
           <div className="relative h-full">
             <video ref={videoRef} className="h-full w-full object-cover" playsInline />
             <div className="pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center">
@@ -566,6 +585,18 @@ export const ReelsEditorPage = () => {
           }))
           toast('Текст разложен приблизительно, это не распознавание.')
         }}>Применить текст</Button>
+        <label className="block">Ретушь {Math.round(doc.retouch * 100)}
+          <input aria-label="Ретушь" type="range" min={0} max={1} step={0.01} value={doc.retouch} onChange={(event) => update((current) => ({ ...current, retouch: Number(event.target.value) }))} />
+        </label>
+        <Button tone="ghost" onClick={() => {
+          if (doc.sources.length < 2) {
+            toast.error('Добавьте хотя бы два видео')
+            return
+          }
+          const segments = stitchSources(doc.sources)
+          update((current) => ({ ...current, segments }))
+          toast(`Склеено роликов: ${segments.length}. Порядок — сверху вниз.`)
+        }}>Склеить ролики</Button>
         <Button onClick={() => void montage()}>Сделать красиво</Button>
         <Button tone="paper" onClick={() => void exportVideo()}>Скачать видео</Button>
         <ul className="max-h-64 space-y-2 overflow-auto">
