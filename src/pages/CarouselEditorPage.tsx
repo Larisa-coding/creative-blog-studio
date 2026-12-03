@@ -590,22 +590,12 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => savePack(slideIndex)}>Скачать этот слайд</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
-          <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
-          {replacePhotoId && (
-            <FilePick className="col-span-2" label="Заменить фото" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" tone="acid" onFiles={(files) => { const file = files[0]; if (file) replacePhoto(file, replacePhotoId) }} />
-          )}
-          <FilePick label="Добавить видео" accept="video/mp4,video/webm,video/quicktime,video/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addClip(file) }} />
         </div>
       </section>
       <aside className="border-l border-line p-3 text-sm">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="hidden grid-cols-2 gap-2 lg:grid">
           <Button tone="paper" onClick={saveDocumentPdf}>Скачать PDF</Button>
-          <div className="hidden lg:block">
-            <Button tone="paper" className="w-full" onClick={() => exportAs('zip')}>Скачать слайды</Button>
-          </div>
-          <div className="lg:hidden">
-            <Button tone="paper" className="w-full" onClick={savePictures}>Скачать слайды</Button>
-          </div>
+          <Button tone="paper" onClick={() => exportAs('zip')}>Скачать слайды</Button>
           <Button tone="ghost" onClick={() => savePack(slideIndex)}>Скачать этот слайд</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
