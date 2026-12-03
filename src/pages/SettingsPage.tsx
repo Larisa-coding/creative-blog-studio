@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { getSettings, saveSettings, storageEstimate } from '@/database/projects'
 import type { AppSettings } from '@/types/project'
+import { Button } from '@/components/ui'
 import { PRICE_NOTES } from '@/features/subscription/entitlements'
 import { formatBytes } from '@/utils/helpers'
 
 export const SettingsPage = () => {
   const [settings, setSettings] = useState<AppSettings>({ performanceMode: 'auto' })
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null)
+  const [cloudflare, setCloudflare] = useState('')
+  const [checking, setChecking] = useState(false)
 
   useEffect(() => {
     void getSettings().then(setSettings)
@@ -19,6 +22,19 @@ export const SettingsPage = () => {
   }
 
   const ratio = storage && storage.quota ? storage.usage / storage.quota : 0
+
+  const checkCloudflare = () => {
+    setChecking(true)
+    setCloudflare('')
+    void fetch('/api/cloudflare/status')
+      .then(async (response) => {
+        const payload = (await response.json()) as { ok?: boolean; error?: string; model?: string }
+        if (payload.ok) setCloudflare(`Токен принят. Модель ${payload.model ?? 'Workers AI'} доступна.`)
+        else setCloudflare(payload.error || 'Проверка не прошла')
+      })
+      .catch(() => setCloudflare('Сервер проверки не ответил'))
+      .finally(() => setChecking(false))
+  }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-0 md:py-12">
@@ -53,6 +69,16 @@ export const SettingsPage = () => {
         <p className="mt-3 text-sm text-muted">
           IndexedDB не гарантирует сохранность. Браузер может стереть данные. Держите копии важных проектов.
         </p>
+      </section>
+      <section className="mt-4 border border-line p-4">
+        <h2 className="font-display text-xl">Cloudflare</h2>
+        <p className="mt-2 text-sm text-muted">
+          Проверка спрашивает Workers AI с сервера. Токен в браузер не приходит. Расход нейронов смотри в панели Cloudflare, раздел Workers AI, график Usage. Сутки сбрасываются в 08:00 по Иркутску.
+        </p>
+        <Button className="mt-4" disabled={checking} onClick={checkCloudflare}>
+          {checking ? 'Проверяем…' : 'Проверить токен'}
+        </Button>
+        {cloudflare && <p className="mt-3 text-sm">{cloudflare}</p>}
       </section>
       <section className="mt-4 border border-line p-4">
         <h2 className="font-display text-xl">Тариф</h2>

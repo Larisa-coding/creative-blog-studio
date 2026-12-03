@@ -44,6 +44,45 @@ npm run test:e2e
 
 E2E ставит браузер один раз: `npx playwright install chromium`.
 
+## Workers AI
+
+Токен не лежит в GitHub и не попадает в сайт. Приватный репозиторий это не заменяет: секрет в коммите остаётся в истории, а секрет в коде сайта виден каждому, кто открыл страницу.
+
+Папка называется `cloudflare`. Открой в ней `keys.example`, скопируй его в `keys.txt` и впиши:
+
+```
+CF_API_TOKEN=токен_из_cloudflare
+CF_ACCOUNT_ID=account_id_из_cloudflare
+```
+
+Сохрани `keys.txt`. Его не коммить: GitHub отклоняет сохранение, если в файле уже лежит токен. В чат готовые значения не клади.
+
+Локальный запуск и проверка:
+
+```bash
+npm run worker:dev
+```
+
+В другом терминале:
+
+```bash
+curl -s http://127.0.0.1:8787/api/ai/health
+curl -s http://127.0.0.1:8787/api/ai/status
+```
+
+`health` показывает только `token: true` и `account: true`, без значений. `status` делает настоящий запрос к Workers AI.
+
+Публикация — отдельный вход Wrangler, не этот API Token:
+
+```bash
+npx wrangler login
+npx wrangler secret put CF_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_ID
+npx wrangler deploy
+```
+
+Перед `deploy` замени `CF_ALLOWED_ORIGIN` в `wrangler.jsonc` на адрес студии. Пока редактор не вызывает генерацию, публиковать Worker не обязательно: открытый адрес тратит общий дневной запас.
+
 ## Документы
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)

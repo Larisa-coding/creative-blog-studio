@@ -1,0 +1,6 @@
+# Copy this file to .dev.vars and fill it in on your machine.
+# .dev.vars is gitignored. Do not put these values in .env or in any VITE_ variable.
+# Wrangler reads .dev.vars only for `wrangler dev`. Production uses Worker secrets.
+
+CF_API_TOKEN=
+CF_ACCOUNT_ID=
