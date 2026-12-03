@@ -21,6 +21,7 @@ type SlideStageProps = {
   showGrid?: boolean
   guides?: { x: number | null; y: number | null }
   imageSources?: Record<string, string>
+  mediaKey?: string
   onStage?: (stage: Konva.Stage | null) => void
   onReady?: () => void
   onSelect?: (ids: string[]) => void
@@ -48,7 +49,7 @@ const mountClip = (video: HTMLVideoElement, src: string) => {
   video.src = src
 }
 
-const useHtmlImage = (assetId: string | null, directSrc?: string) => {
+const useHtmlImage = (assetId: string | null, directSrc?: string, mediaKey?: string) => {
   const [image, setImage] = useState<HTMLImageElement | HTMLVideoElement | null>(null)
   const [status, setStatus] = useState<ImageStatus>('idle')
   useEffect(() => {
@@ -78,6 +79,7 @@ const useHtmlImage = (assetId: string | null, directSrc?: string) => {
     const applyVideo = (src: string) => {
       const element = document.createElement('video')
       video = element
+      if (mediaKey) element.dataset.carouselKey = mediaKey
       mountClip(element, src)
       element.onloadeddata = () => {
         if (cancelled) return
@@ -117,7 +119,7 @@ const useHtmlImage = (assetId: string | null, directSrc?: string) => {
       }
       if (ownedUrl) URL.revokeObjectURL(ownedUrl)
     }
-  }, [assetId, directSrc])
+  }, [assetId, directSrc, mediaKey])
   return { image, status }
 }
 
@@ -135,14 +137,16 @@ const SceneImage = ({
   object,
   events,
   directSrc,
+  mediaKey,
   onSettle,
 }: {
   object: ImageObject
   events?: NodeEvents
   directSrc?: string
+  mediaKey?: string
   onSettle?: (objectId: string) => void
 }) => {
-  const { image, status } = useHtmlImage(object.assetId, directSrc)
+  const { image, status } = useHtmlImage(object.assetId, directSrc, mediaKey)
   const ref = useRef<Konva.Image>(null)
   useEffect(() => {
     if (status === 'ready' || status === 'error') onSettle?.(object.id)
@@ -265,6 +269,7 @@ export const SlideStage = ({
   showGrid = false,
   guides,
   imageSources,
+  mediaKey,
   onStage,
   onReady,
   onSelect,
@@ -454,6 +459,7 @@ export const SlideStage = ({
                 object={object}
                 events={common}
                 directSrc={imageSources?.[object.assetId]}
+                mediaKey={mediaKey}
                 onSettle={markImage}
               />
             )

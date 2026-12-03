@@ -45,6 +45,21 @@ export const CarouselWizardPage = () => {
   const [busy, setBusy] = useState(false)
   const [drafts, setDrafts] = useState<string[] | null>(null)
   const [draftSource, setDraftSource] = useState<DraftSource | null>(null)
+  const [packs, setPacks] = useState<Record<string, File[]>>({})
+  const shareReady = async (files: File[], title: string) => {
+    const moving = files.filter((file) => file.type.startsWith('video/'))
+    const pack = moving.length ? moving : files
+    if (typeof navigator.share === 'function' && navigator.canShare?.({ files: pack })) {
+      try {
+        await navigator.share({ files: pack, title })
+        toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+      }
+    }
+    toast.error('Меню сохранения не открылось. Нажмите кнопку ещё раз.')
+  }
   const entitlements = entitlementsFor('free')
   const dropzone = useDropzone({
     accept: { 'image/*': [], 'video/mp4': [], 'video/webm': [], 'video/quicktime': [] },
@@ -235,7 +250,7 @@ export const CarouselWizardPage = () => {
           </div>
           {wantsPhoto && (
             <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8">
-              <p>Перетащите {mode === 'image' ? 'фото или короткое видео' : 'фото и короткие видео'} или откройте галерею кнопкой. Видео играет в кадре без звука.</p>
+              <p>Перетащите {mode === 'image' ? 'фото или короткое видео' : 'фото и короткие видео'} или откройте галерею кнопкой. Видео играет в кадре без звука, а скачанный слайд сохраняется роликом, его можно выложить.</p>
               <div className="mt-4">
                 <FilePick
                   label={mode === 'image' ? 'Добавить фото или видео' : 'Добавить фото или видео из галереи'}
@@ -285,7 +300,7 @@ export const CarouselWizardPage = () => {
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="ghost" onClick={() => void saveProposalPdf(proposal, urls)}>Скачать PDF</Button>
                   <div className="lg:hidden">
-                    <Button tone="ghost" className="w-full" onClick={() => void saveProposalPictures(proposal, urls)}>
+                    <Button tone="ghost" className="w-full" onClick={() => void saveProposalPictures(proposal, urls, (ready) => setPacks((current) => ({ ...current, [proposal.id]: ready })))}>
                       Скачать слайды
                     </Button>
                   </div>
@@ -295,6 +310,9 @@ export const CarouselWizardPage = () => {
                     </Button>
                   </div>
                 </div>
+                {packs[proposal.id] && (
+                  <Button className="mt-2 w-full" onClick={() => void shareReady(packs[proposal.id] ?? [], proposal.name)}>Сохранить в галерею</Button>
+                )}
               </article>
             ))}
           </div>
@@ -332,11 +350,26 @@ const saveProposalPdf = async (proposal: CarouselProposal, imageSources: Record<
   }
 }
 
-const saveProposalPictures = async (proposal: CarouselProposal, imageSources: Record<string, string>) => {
+const saveProposalPictures = async (
+  proposal: CarouselProposal,
+  imageSources: Record<string, string>,
+  onReady?: (files: File[]) => void,
+) => {
   try {
-    const mode = await saveSlidePictures(proposal.document, 0.92, proposal.name, imageSources)
-    if (mode === 'files') toast('Слайды сохраняются картинками по очереди')
+    const saved = await saveSlidePictures(proposal.document, 0.92, proposal.name, imageSources, undefined, (label) => {
+      toast.loading(label, { id: 'carousel-motion' })
+    })
+    toast.dismiss('carousel-motion')
+    const moving = saved.files.some((file) => file.type.startsWith('video/'))
+    if (saved.mode === 'needs-tap') {
+      onReady?.(saved.files)
+      toast('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».')
+      return
+    }
+    if (saved.mode === 'files') toast(moving ? 'Ролик сохраняется на устройство' : 'Слайды сохраняются картинками по очереди')
+    if (saved.mode === 'shared' && moving) toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
   } catch (error) {
+    toast.dismiss('carousel-motion')
     if (error instanceof DOMException && error.name === 'AbortError') return
     toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
   }
