@@ -138,9 +138,10 @@ export const buildEditSegments = (input: {
       const text = fromWords || fromSegments
       const theme = input.inserts ? detectTheme(text) : null
       const duration = piece.end - piece.start
+      const spoken = pieceWords.length ? pieceWords : text ? estimateWords(text, piece.start, piece.end) : []
       const timing: EditSegment['timing'] = pieceWords.some((word) => word.timing === 'word')
         ? 'word'
-        : pieceWords.length
+        : spoken.length
           ? 'estimated'
           : 'energy'
       return {
@@ -149,12 +150,12 @@ export const buildEditSegments = (input: {
         start: piece.start,
         end: piece.end,
         text,
-        words: pieceWords,
+        words: spoken,
         kind: text ? 'speech' : 'manual',
         status: 'keep' as const,
         insert:
-          theme && duration > 4.2
-            ? { offset: Math.min(1.1, duration * 0.34), duration: 1.25, theme }
+          theme && duration > 2.2
+            ? { offset: Math.min(0.8, duration * 0.28), duration: Math.min(1.15, duration * 0.4), theme }
             : null,
         timing,
       }

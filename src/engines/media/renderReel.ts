@@ -41,6 +41,8 @@ export type RenderRequest = {
     duck: boolean
   } | null
   watermark: boolean
+  hook: string
+  endLine: string
   quality: RenderQuality
   signal: AbortSignal
   onProgress: (progress: number, label: string) => void
@@ -250,6 +252,46 @@ const paintSubtitles = (
   }
 }
 
+const wrapCard = (context: CanvasRenderingContext2D, text: string, maxWidth: number): string[] => {
+  const words = text.split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word
+    if (line && context.measureText(next).width > maxWidth) {
+      lines.push(line)
+      line = word
+    } else {
+      line = next
+    }
+  }
+  if (line) lines.push(line)
+  return lines.slice(0, 3)
+}
+
+const paintTitleCard = (
+  context: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+  height: number,
+  place: 'top' | 'bottom',
+) => {
+  const size = Math.max(28, width * 0.062)
+  context.save()
+  context.font = `700 ${size}px "Unbounded", sans-serif`
+  const lines = wrapCard(context, text, width * 0.84)
+  const boxHeight = lines.length * size * 1.2 + height * 0.04
+  const top = place === 'top' ? height * 0.08 : height * 0.72
+  context.fillStyle = 'rgba(20,19,17,0.82)'
+  context.fillRect(width * 0.06, top, width * 0.88, boxHeight)
+  context.fillStyle = '#f3eee6'
+  context.textBaseline = 'top'
+  lines.forEach((line, index) => {
+    context.fillText(line, width * 0.09, top + height * 0.018 + index * size * 1.2)
+  })
+  context.restore()
+}
+
 const paintWatermark = (context: CanvasRenderingContext2D, width: number, height: number) => {
   context.save()
   context.globalAlpha = 0.82
@@ -371,6 +413,9 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
           context.fillRect(0, 0, request.width, request.height)
         }
         paintSubtitles(context, request, segment, outputCursor, outputCursor + local)
+        const shownAt = outputCursor + local
+        if (request.hook && shownAt < 1.7) paintTitleCard(context, request.hook, request.width, request.height, 'top')
+        if (request.endLine && duration - shownAt < 2) paintTitleCard(context, request.endLine, request.width, request.height, 'bottom')
         if (request.watermark) paintWatermark(context, request.width, request.height)
         await videoSource.add(outputCursor + local, 1 / request.fps)
         frameIndex += 1

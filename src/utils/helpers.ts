@@ -6,6 +6,21 @@ export const cx = (...parts: Array<string | false | null | undefined>): string =
 export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value))
 
+export const saveMediaFile = async (blob: Blob, filename: string, title: string): Promise<'shared' | 'file'> => {
+  const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' })
+  const phone = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024
+  if (phone && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ files: [file], title })
+      return 'shared'
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+    }
+  }
+  downloadBlob(file, filename)
+  return 'file'
+}
+
 export const downloadBlob = (blob: Blob, filename: string): void => {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
