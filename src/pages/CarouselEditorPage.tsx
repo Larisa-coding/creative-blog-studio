@@ -25,7 +25,7 @@ import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effec
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { STICKER_CHOICES } from '@/features/carousel/stickers'
 import { SlideStage } from '@/features/carousel/SlideStage'
-import { moveBlock, slideCopy, sourceToRaw } from '@/features/carousel/splitText'
+import { slideCopy, sourceToRaw } from '@/features/carousel/splitText'
 import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
@@ -89,6 +89,14 @@ export const CarouselEditorPage = () => {
     }, 700)
     return () => window.clearTimeout(timer)
   }, [doc, name, projectId, saved])
+
+  useEffect(() => {
+    const object = doc?.slides[slideIndex]?.objects.find((item) => item.type === 'text' && selected.includes(item.id))
+    if (!object) return
+    const field = document.getElementById(`slide-copy-${object.id}`)
+    if (!field || document.activeElement === field) return
+    field.scrollIntoView({ block: 'nearest' })
+  }, [doc, slideIndex, selected])
 
   const slide = doc?.slides[slideIndex]
   const selectedObjects = useMemo(
@@ -362,6 +370,52 @@ export const CarouselEditorPage = () => {
     commit(setImageFocus(doc, framed.assetId, focusX, focusY))
   }
 
+  const roleLabel = (role: TextObject['role']) => {
+    if (role === 'title') return 'Заголовок'
+    if (role === 'subtitle') return 'Подзаголовок'
+    if (role === 'body') return 'Текст'
+    if (role === 'kicker') return 'Рубрика'
+    if (role === 'page') return 'Номер'
+    return 'Надпись'
+  }
+
+  const writeSlideText = (objectId: string, role: TextObject['role'], text: string) => {
+    const kind = role === 'title' ? 'heading' : role === 'subtitle' ? 'subheading' : role === 'body' ? 'paragraph' : null
+    const sameRoleIndex = slide.objects.filter((object) => object.type === 'text' && object.role === role).findIndex((object) => object.id === objectId)
+    let seen = 0
+    const sourceSlides = doc.sourceSlides.map((source, index) => {
+      if (index !== slideIndex || !kind) return source
+      return {
+        ...source,
+        blocks: source.blocks.map((block) => {
+          if (block.kind !== kind) return block
+          const match = seen === sameRoleIndex
+          seen += 1
+          return match ? { ...block, text } : block
+        }),
+      }
+    })
+    commit({
+      ...patchSlide(doc, slideIndex, (current) => ({
+        ...current,
+        objects: current.objects.map((object) => (object.id === objectId && object.type === 'text' ? { ...object, text } : object)),
+      })),
+      sourceSlides,
+      sourceRaw: sourceToRaw(sourceSlides),
+    })
+  }
+
+  const textRank = (role: TextObject['role']) => {
+    if (role === 'title') return 0
+    if (role === 'body') return 1
+    if (role === 'subtitle') return 2
+    if (role === 'kicker') return 3
+    return 4
+  }
+  const slideTexts = slide.objects
+    .filter((object): object is TextObject => object.type === 'text' && object.visible)
+    .sort((left, right) => textRank(left.role) - textRank(right.role))
+
   return (
     <div className="grid min-h-[calc(100vh-57px)] lg:grid-cols-[240px_1fr_280px]">
       <aside className="border-r border-line p-3">
@@ -413,17 +467,6 @@ export const CarouselEditorPage = () => {
           >
             Удалить
           </Button>
-        </div>
-        <div className="mt-4 max-h-64 space-y-2 overflow-auto">
-          {doc.sourceSlides[slideIndex]?.blocks.map((block, blockIndex) => (
-            <div key={block.id} className="border border-line p-2 text-xs">
-              <p className="line-clamp-3">{block.text}</p>
-              <div className="mt-1 flex gap-2">
-                <button type="button" onClick={() => commit(materialize({ ...doc, sourceSlides: moveBlock(doc.sourceSlides, slideIndex, blockIndex, -1), sourceRaw: sourceToRaw(moveBlock(doc.sourceSlides, slideIndex, blockIndex, -1)) }))}>↑</button>
-                <button type="button" onClick={() => commit(materialize({ ...doc, sourceSlides: moveBlock(doc.sourceSlides, slideIndex, blockIndex, 1), sourceRaw: sourceToRaw(moveBlock(doc.sourceSlides, slideIndex, blockIndex, 1)) }))}>↓</button>
-              </div>
-            </div>
-          ))}
         </div>
       </aside>
       <section className="relative overflow-auto bg-graphite">
@@ -483,6 +526,22 @@ export const CarouselEditorPage = () => {
             }}
             onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
           />
+        </div>
+        <div className="mx-auto w-full max-w-sm space-y-3 px-4 pb-4">
+          <p className="text-xs text-paper">Текст этого слайда. Меняется сразу на картинке.</p>
+          {slideTexts.map((object, index) => (
+            <label key={object.id} className="block text-xs text-paper">
+              {roleLabel(object.role)}
+              <textarea
+                id={`slide-copy-${object.id}`}
+                className={`mt-1 h-24 w-full border bg-ink p-2 text-base text-paper ${selected.includes(object.id) ? 'border-acid' : 'border-line'}`}
+                aria-label={`${roleLabel(object.role)} ${index + 1}`}
+                value={object.text}
+                onFocus={() => setSelected([object.id])}
+                onChange={(event) => writeSlideText(object.id, object.role, event.target.value)}
+              />
+            </label>
+          ))}
         </div>
         {framed && (
           <div className="mx-auto mt-3 w-full max-w-sm space-y-2 text-xs">
@@ -568,7 +627,7 @@ export const CarouselEditorPage = () => {
               aria-label="Текст объекта"
               value={activeText.text}
               onFocus={() => setEditing(activeText.id)}
-              onChange={(event) => updateSelected({ text: event.target.value })}
+              onChange={(event) => writeSlideText(activeText.id, activeText.role, event.target.value)}
               onBlur={() => setEditing(null)}
             />
             <select
