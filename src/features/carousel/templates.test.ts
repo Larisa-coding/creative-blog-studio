@@ -5,8 +5,13 @@ import { CATEGORIES } from '@/features/carousel/catalog'
 
 describe('templates', () => {
   it('ships at least 30 distinct compositions', () => {
-    expect(TEMPLATES.length).toBeGreaterThanOrEqual(30)
+    expect(TEMPLATES.length).toBeGreaterThanOrEqual(40)
+    expect(TEMPLATES.filter((template) => !template.pro).length).toBeGreaterThanOrEqual(25)
     expect(new Set(TEMPLATES.map((template) => template.id)).size).toBe(TEMPLATES.length)
+    for (const template of TEMPLATES) {
+      expect(template.blurb.length).toBeGreaterThan(20)
+      expect(template.blurb.length).toBeLessThan(110)
+    }
     for (const category of CATEGORIES) {
       expect(TEMPLATES.filter((template) => template.category === category.id).length).toBeGreaterThanOrEqual(2)
     }

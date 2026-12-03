@@ -74,6 +74,7 @@ export type Recipe = {
 export type Template = {
   id: string
   name: string
+  blurb: string
   category: Category
   pro: boolean
   density: Density
