@@ -29,10 +29,11 @@ import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
 import { downloadBlob, id, safeFileName } from '@/utils/helpers'
-import { fontHasCyrillic, isFontKind, isImageKind, sniffBytes } from '@/utils/sniff'
+import { fontHasCyrillic, isFontKind, isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
 import { FilePick } from '@/components/FilePick'
 import { Button } from '@/components/ui'
 import { extractPalette } from '@/features/carousel/colors'
+import { assertCarouselVideo, videoFrame } from '@/features/carousel/videoClip'
 
 export const CarouselEditorPage = () => {
   const { projectId = '' } = useParams()
@@ -157,6 +158,32 @@ export const CarouselEditorPage = () => {
       const palette = extractPalette(bitmap, bitmap.width, bitmap.height)
       bitmap.close()
       if (palette[0]) toast(`Цвета фото: ${palette.map((swatch) => swatch.hex).join(' ')}`)
+    })()
+  }
+
+  const addClip = (file: File) => {
+    void (async () => {
+      const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+      if (!isVideoKind(sniffBytes(bytes)) && !file.type.startsWith('video/')) {
+        toast.error('Файл не похож на видео')
+        return
+      }
+      try {
+        await assertCarouselVideo(file)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Видео не подошло')
+        return
+      }
+      const assetId = id()
+      await putAsset({ id: assetId, projectId, kind: 'video', name: file.name, mime: file.type || 'video/mp4', blob: file })
+      add(createImageObject(doc, assetId))
+      const frame = await videoFrame(file)
+      if (frame) {
+        const palette = extractPalette(frame, frame.width, frame.height)
+        frame.close()
+        if (palette[0]) toast(`Ролик без звука. Цвета кадра: ${palette.map((swatch) => swatch.hex).join(' ')}`)
+        else toast('Ролик играет в кадре без звука')
+      } else toast('Ролик играет в кадре без звука')
     })()
   }
 
@@ -286,6 +313,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" aria-expanded={picker === 'sticker'} onClick={() => setPicker((current) => (current === 'sticker' ? null : 'sticker'))}>Стикер</Button>
           <Button tone="ghost" onClick={() => add(createLine(doc))}>Линия</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
+          <FilePick label="Добавить видео" accept="video/mp4,video/webm,video/quicktime,video/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addClip(file) }} />
           {picker === 'shape' && (
             <div className="flex w-full flex-wrap gap-1" role="listbox" aria-label="Фигуры">
               <Button tone="paper" onClick={() => addShape('rect')}>Прямоугольник</Button>
@@ -330,6 +358,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
+          <FilePick label="Добавить видео" accept="video/mp4,video/webm,video/quicktime,video/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addClip(file) }} />
         </div>
       </section>
       <aside className="border-l border-line p-3 text-sm">

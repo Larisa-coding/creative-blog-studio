@@ -39,6 +39,8 @@ export const sniffBytes = (bytes: Uint8Array): SniffKind => {
 export const isImageKind = (kind: SniffKind): boolean =>
   kind === 'png' || kind === 'jpeg' || kind === 'gif' || kind === 'webp'
 
+export const isVideoKind = (kind: SniffKind): boolean => kind === 'mp4' || kind === 'webm'
+
 export const isFontKind = (kind: SniffKind): boolean =>
   kind === 'ttf' || kind === 'otf' || kind === 'woff' || kind === 'woff2'
 
