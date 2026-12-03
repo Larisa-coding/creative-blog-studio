@@ -19,7 +19,7 @@ import {
   replaceObject,
 } from '@/features/carousel/editorActions'
 import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effects'
-import { exportCarousel, saveSlidePictures } from '@/features/carousel/exportSlides'
+import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { STICKER_CHOICES } from '@/features/carousel/stickers'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { moveBlock, sourceToRaw } from '@/features/carousel/splitText'
@@ -165,6 +165,17 @@ export const CarouselEditorPage = () => {
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Экспорт не удался'))
   }
 
+  const saveDocumentPdf = () => {
+    void savePdf(doc, quality, name)
+      .then((mode) => {
+        if (mode === 'files') toast('PDF сохраняется на телефон')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        toast.error(error instanceof Error ? error.message : 'Экспорт не удался')
+      })
+  }
+
   const savePictures = () => {
     void saveSlidePictures(doc, quality, name)
       .then((mode) => {
@@ -297,7 +308,7 @@ export const CarouselEditorPage = () => {
           />
         </div>
         <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
-          <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
+          <Button tone="paper" onClick={saveDocumentPdf}>Скачать PDF</Button>
           <Button tone="paper" onClick={savePictures}>Скачать слайды</Button>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
@@ -306,7 +317,7 @@ export const CarouselEditorPage = () => {
       </section>
       <aside className="border-l border-line p-3 text-sm">
         <div className="grid grid-cols-2 gap-2">
-          <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
+          <Button tone="paper" onClick={saveDocumentPdf}>Скачать PDF</Button>
           <div className="hidden lg:block">
             <Button tone="paper" className="w-full" onClick={() => exportAs('zip')}>Скачать слайды</Button>
           </div>

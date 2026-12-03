@@ -79,6 +79,30 @@ export const exportCarousel = async (
   return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
 }
 
+const onPhone = (): boolean =>
+  window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 1024
+
+export const savePdf = async (
+  doc: CarouselDocument,
+  quality: number,
+  name: string,
+  imageSources?: Record<string, string>,
+): Promise<'shared' | 'files'> => {
+  const exported = await exportCarousel(doc, 'pdf', quality, undefined, imageSources)
+  const filename = safeFileName(name, 'pdf')
+  const file = new File([exported.blob], filename, { type: 'application/pdf' })
+  if (onPhone() && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ files: [file], title: name })
+      return 'shared'
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+    }
+  }
+  downloadBlob(file, filename)
+  return 'files'
+}
+
 export const saveSlidePictures = async (
   doc: CarouselDocument,
   quality: number,
