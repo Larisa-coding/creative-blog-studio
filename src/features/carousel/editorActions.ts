@@ -1,0 +1,193 @@
+import type { CarouselDocument, SceneObject, Slide, TextObject } from '@/types/scene'
+import { id } from '@/utils/helpers'
+
+export const patchSlide = (
+  doc: CarouselDocument,
+  index: number,
+  recipe: (slide: Slide) => Slide,
+): CarouselDocument => ({
+  ...doc,
+  slides: doc.slides.map((slide, slideIndex) => (slideIndex === index ? recipe(slide) : slide)),
+})
+
+export const replaceObject = (doc: CarouselDocument, index: number, object: SceneObject): CarouselDocument =>
+  patchSlide(doc, index, (slide) => ({
+    ...slide,
+    objects: slide.objects.map((item) => (item.id === object.id ? object : item)),
+  }))
+
+export const removeObjects = (doc: CarouselDocument, index: number, ids: string[]): CarouselDocument =>
+  patchSlide(doc, index, (slide) => ({
+    ...slide,
+    objects: slide.objects.filter((object) => !ids.includes(object.id) || object.locked),
+  }))
+
+export const duplicateObjects = (doc: CarouselDocument, index: number, ids: string[]): { doc: CarouselDocument; ids: string[] } => {
+  const created: string[] = []
+  const next = patchSlide(doc, index, (slide) => ({
+    ...slide,
+    objects: [
+      ...slide.objects,
+      ...slide.objects
+        .filter((object) => ids.includes(object.id))
+        .map((object) => {
+          const copyId = id()
+          created.push(copyId)
+          return { ...object, id: copyId, name: `${object.name} копия`, x: object.x + 24, y: object.y + 24 }
+        }),
+    ],
+  }))
+  return { doc: next, ids: created }
+}
+
+export const orderObjects = (doc: CarouselDocument, index: number, ids: string[], direction: -1 | 1): CarouselDocument =>
+  patchSlide(doc, index, (slide) => {
+    const objects = slide.objects.slice()
+    const indexes = objects
+      .map((object, objectIndex) => (ids.includes(object.id) ? objectIndex : -1))
+      .filter((objectIndex) => objectIndex >= 0)
+    const ordered = direction > 0 ? indexes.sort((a, b) => b - a) : indexes.sort((a, b) => a - b)
+    for (const objectIndex of ordered) {
+      const target = objectIndex + direction
+      if (target < 0 || target >= objects.length) continue
+      const [item] = objects.splice(objectIndex, 1)
+      objects.splice(target, 0, item!)
+    }
+    return { ...slide, objects }
+  })
+
+export const alignObjects = (
+  doc: CarouselDocument,
+  index: number,
+  ids: string[],
+  edge: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom',
+): CarouselDocument =>
+  patchSlide(doc, index, (slide) => ({
+    ...slide,
+    objects: slide.objects.map((object) => {
+      if (!ids.includes(object.id) || object.locked) return object
+      if (edge === 'left') return { ...object, x: 48 }
+      if (edge === 'right') return { ...object, x: doc.width - object.width - 48 }
+      if (edge === 'center') return { ...object, x: (doc.width - object.width) / 2 }
+      if (edge === 'top') return { ...object, y: 48 }
+      if (edge === 'bottom') return { ...object, y: doc.height - object.height - 48 }
+      return { ...object, y: (doc.height - object.height) / 2 }
+    }),
+  }))
+
+export const groupObjects = (doc: CarouselDocument, index: number, ids: string[], groupId: string | null): CarouselDocument =>
+  patchSlide(doc, index, (slide) => ({
+    ...slide,
+    objects: slide.objects.map((object) => (ids.includes(object.id) ? { ...object, groupId } : object)),
+  }))
+
+const base = (partial: SceneObject): SceneObject => partial
+
+export const createText = (doc: CarouselDocument): TextObject => ({
+  id: id(),
+  name: 'Текст',
+  type: 'text',
+  role: 'free',
+  text: 'Новый текст',
+  x: doc.width * 0.12,
+  y: doc.height * 0.4,
+  width: doc.width * 0.76,
+  height: doc.height * 0.16,
+  rotation: 0,
+  opacity: 1,
+  locked: false,
+  visible: true,
+  groupId: null,
+  fontFamily: 'Manrope',
+  fontSize: doc.width * 0.05,
+  fontStyle: 'normal',
+  fill: '#141311',
+  align: 'left',
+  lineHeight: 1.15,
+  letterSpacing: 0,
+  stroke: '',
+  strokeWidth: 0,
+  shadowColor: '',
+  shadowBlur: 0,
+  shadowOffsetX: 0,
+  shadowOffsetY: 0,
+})
+
+export const createShape = (doc: CarouselDocument, shape: 'rect' | 'ellipse'): SceneObject =>
+  base({
+    id: id(),
+    name: shape === 'rect' ? 'Прямоугольник' : 'Эллипс',
+    type: 'shape',
+    shape,
+    x: doc.width * 0.2,
+    y: doc.height * 0.2,
+    width: doc.width * 0.28,
+    height: doc.height * 0.16,
+    rotation: 0,
+    opacity: 1,
+    locked: false,
+    visible: true,
+    groupId: null,
+    fill: '#ff3b1a',
+    stroke: '',
+    strokeWidth: 0,
+    cornerRadius: 0,
+  })
+
+export const createLine = (doc: CarouselDocument): SceneObject => ({
+  id: id(),
+  name: 'Линия',
+  type: 'line',
+  x: 0,
+  y: 0,
+  width: doc.width,
+  height: doc.height,
+  rotation: 0,
+  opacity: 1,
+  locked: false,
+  visible: true,
+  groupId: null,
+  points: [doc.width * 0.12, doc.height * 0.5, doc.width * 0.88, doc.height * 0.5],
+  stroke: '#141311',
+  strokeWidth: 4,
+})
+
+export const createSticker = (doc: CarouselDocument): SceneObject => ({
+  id: id(),
+  name: 'Звезда',
+  type: 'sticker',
+  sticker: 'star',
+  fill: '#d6ff3c',
+  x: doc.width * 0.7,
+  y: doc.height * 0.12,
+  width: doc.width * 0.16,
+  height: doc.width * 0.16,
+  rotation: 8,
+  opacity: 1,
+  locked: false,
+  visible: true,
+  groupId: null,
+})
+
+export const createImageObject = (doc: CarouselDocument, assetId: string): SceneObject => ({
+  id: id(),
+  name: 'Фото',
+  type: 'image',
+  assetId,
+  x: doc.width * 0.15,
+  y: doc.height * 0.15,
+  width: doc.width * 0.7,
+  height: doc.height * 0.45,
+  rotation: 0,
+  opacity: 1,
+  locked: false,
+  visible: true,
+  groupId: null,
+  cornerRadius: 0,
+  mask: 'none',
+  frameColor: '#141311',
+  frameWidth: 0,
+  filters: { blur: 0, brightness: 0, contrast: 0, saturation: 0, noise: 0 },
+  shadowColor: '',
+  shadowBlur: 0,
+})

@@ -1,0 +1,399 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useParams } from 'react-router'
+import { toast } from 'sonner'
+import { getProject, putAsset, renameProject, saveProject } from '@/database/projects'
+import { materialize } from '@/features/carousel/buildDocument'
+import { TEMPLATES, templateById } from '@/features/carousel/catalog'
+import {
+  alignObjects,
+  createImageObject,
+  createLine,
+  createShape,
+  createSticker,
+  createText,
+  duplicateObjects,
+  groupObjects,
+  orderObjects,
+  patchSlide,
+  removeObjects,
+  replaceObject,
+} from '@/features/carousel/editorActions'
+import { EFFECTS, applyEffect } from '@/features/carousel/effects'
+import { exportCarousel } from '@/features/carousel/exportSlides'
+import { SlideStage } from '@/features/carousel/SlideStage'
+import { moveBlock, sourceToRaw } from '@/features/carousel/splitText'
+import { FONT_LIBRARY } from '@/services/fonts'
+import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
+import type { CarouselDocument, SceneObject, TextObject } from '@/types/scene'
+import { downloadBlob, id, safeFileName } from '@/utils/helpers'
+import { fontHasCyrillic, isFontKind, isImageKind, sniffBytes } from '@/utils/sniff'
+import { Button } from '@/components/ui'
+import { extractPalette } from '@/features/carousel/colors'
+
+export const CarouselEditorPage = () => {
+  const { projectId = '' } = useParams()
+  const [name, setName] = useState('Карусель')
+  const [doc, setDoc] = useState<CarouselDocument | null>(null)
+  const [past, setPast] = useState<CarouselDocument[]>([])
+  const [future, setFuture] = useState<CarouselDocument[]>([])
+  const [slideIndex, setSlideIndex] = useState(0)
+  const [selected, setSelected] = useState<string[]>([])
+  const [zoom, setZoom] = useState(0.35)
+  const [pan, setPan] = useState({ x: 24, y: 24 })
+  const [grid, setGrid] = useState(false)
+  const [saved, setSaved] = useState(true)
+  const [quality, setQuality] = useState(0.92)
+  const [editing, setEditing] = useState<string | null>(null)
+  const entitlements = entitlementsFor('free')
+
+  useEffect(() => {
+    void getProject(projectId).then((record) => {
+      if (!record || record.kind !== 'carousel') return
+      setName(record.name)
+      setDoc(record.document as CarouselDocument)
+    })
+  }, [projectId])
+
+  const commit = useCallback((next: CarouselDocument) => {
+    setDoc((current) => {
+      if (current) setPast((items) => [...items.slice(-40), current])
+      return next
+    })
+    setFuture([])
+    setSaved(false)
+  }, [])
+
+  useEffect(() => {
+    if (!doc || saved) return
+    const timer = window.setTimeout(() => {
+      void getProject(projectId).then((record) => {
+        if (!record) return
+        void saveProject({ ...record, name, document: doc }).then(() => setSaved(true))
+      })
+    }, 700)
+    return () => window.clearTimeout(timer)
+  }, [doc, name, projectId, saved])
+
+  const slide = doc?.slides[slideIndex]
+  const selectedObjects = useMemo(
+    () => slide?.objects.filter((object) => selected.includes(object.id)) ?? [],
+    [slide, selected],
+  )
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return
+      if (!doc) return
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) {
+          const next = future[0]
+          if (!next) return
+          setPast((items) => [...items, doc])
+          setFuture((items) => items.slice(1))
+          setDoc(next)
+        } else {
+          const prev = past[past.length - 1]
+          if (!prev) return
+          setFuture((items) => [doc, ...items])
+          setPast((items) => items.slice(0, -1))
+          setDoc(prev)
+        }
+        setSaved(false)
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
+        event.preventDefault()
+        const result = duplicateObjects(doc, slideIndex, selected)
+        commit(result.doc)
+        setSelected(result.ids)
+      }
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        commit(removeObjects(doc, slideIndex, selected))
+        setSelected([])
+      }
+      if (event.key === '[') commit(orderObjects(doc, slideIndex, selected, -1))
+      if (event.key === ']') commit(orderObjects(doc, slideIndex, selected, 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [doc, future, past, selected, slideIndex, commit])
+
+  if (!doc || !slide) return <p className="p-8 text-muted">Загружаем проект…</p>
+
+  const updateSelected = (patch: Partial<SceneObject>) => {
+    commit(
+      patchSlide(doc, slideIndex, (current) => ({
+        ...current,
+        objects: current.objects.map((object) => (selected.includes(object.id) ? ({ ...object, ...patch } as SceneObject) : object)),
+      })),
+    )
+  }
+
+  const add = (object: SceneObject) => {
+    commit(patchSlide(doc, slideIndex, (current) => ({ ...current, objects: [...current.objects, object] })))
+    setSelected([object.id])
+  }
+
+  const exportAs = (kind: 'png' | 'jpeg' | 'pdf' | 'zip', only?: number) => {
+    void exportCarousel(doc, kind, quality, only)
+      .then((file) => downloadBlob(file.blob, safeFileName(name, file.extension)))
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Экспорт не удался'))
+  }
+
+  const activeText = selectedObjects.find((object): object is TextObject => object.type === 'text')
+
+  return (
+    <div className="grid min-h-[calc(100vh-57px)] lg:grid-cols-[240px_1fr_280px]">
+      <aside className="border-r border-line p-3">
+        <input
+          className="w-full bg-transparent font-display text-lg outline-none"
+          value={name}
+          aria-label="Название проекта"
+          onChange={(event) => {
+            setName(event.target.value)
+            setSaved(false)
+            void renameProject(projectId, event.target.value)
+          }}
+        />
+        <p className="mt-1 font-mono text-[10px] text-muted">{saved ? 'СОХРАНЕНО' : 'СОХРАНЯЕМ'}</p>
+        <div className="mt-4 space-y-2">
+          {doc.slides.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`block w-full border p-2 text-left text-sm ${index === slideIndex ? 'border-acid' : 'border-line'}`}
+              style={{ background: item.background.fill, color: '#f3eee6' }}
+              onClick={() => {
+                setSlideIndex(index)
+                setSelected([])
+              }}
+            >
+              {String(index + 1).padStart(2, '0')} {item.name}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            tone="ghost"
+            onClick={() => {
+              const sourceSlides = [...doc.sourceSlides, { id: id(), blocks: [{ id: id(), kind: 'heading' as const, text: 'Новый слайд', emphasis: false }] }]
+              commit(materialize({ ...doc, sourceSlides }))
+            }}
+          >
+            Слайд
+          </Button>
+          <Button
+            tone="ghost"
+            onClick={() => {
+              if (doc.slides.length < 2) return
+              const sourceSlides = doc.sourceSlides.filter((_, index) => index !== slideIndex)
+              commit(materialize({ ...doc, sourceSlides }))
+              setSlideIndex(Math.max(0, slideIndex - 1))
+            }}
+          >
+            Удалить
+          </Button>
+        </div>
+        <div className="mt-4 max-h-64 space-y-2 overflow-auto">
+          {doc.sourceSlides[slideIndex]?.blocks.map((block, blockIndex) => (
+            <div key={block.id} className="border border-line p-2 text-xs">
+              <p className="line-clamp-3">{block.text}</p>
+              <div className="mt-1 flex gap-2">
+                <button type="button" onClick={() => commit(materialize({ ...doc, sourceSlides: moveBlock(doc.sourceSlides, slideIndex, blockIndex, -1), sourceRaw: sourceToRaw(moveBlock(doc.sourceSlides, slideIndex, blockIndex, -1)) }))}>↑</button>
+                <button type="button" onClick={() => commit(materialize({ ...doc, sourceSlides: moveBlock(doc.sourceSlides, slideIndex, blockIndex, 1), sourceRaw: sourceToRaw(moveBlock(doc.sourceSlides, slideIndex, blockIndex, 1)) }))}>↓</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </aside>
+      <section className="relative overflow-auto bg-graphite">
+        <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-line bg-ink/90 p-2">
+          <Button tone="ghost" onClick={() => add(createText(doc))}>Текст</Button>
+          <Button tone="ghost" onClick={() => add(createShape(doc, 'rect'))}>Фигура</Button>
+          <Button tone="ghost" onClick={() => add(createShape(doc, 'ellipse'))}>Круг</Button>
+          <Button tone="ghost" onClick={() => add(createLine(doc))}>Линия</Button>
+          <Button tone="ghost" onClick={() => add(createSticker(doc))}>Стикер</Button>
+          <label className="cursor-pointer px-3 py-2 text-sm">
+            Фото
+            <input
+              className="sr-only"
+              type="file"
+              accept="image/*"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                void (async () => {
+                  const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+                  if (!isImageKind(sniffBytes(bytes))) {
+                    toast.error('Файл не похож на изображение')
+                    return
+                  }
+                  const bitmap = await createImageBitmap(file)
+                  const assetId = id()
+                  await putAsset({ id: assetId, projectId, kind: 'image', name: file.name, mime: file.type || 'image/png', blob: file })
+                  add(createImageObject(doc, assetId))
+                  const palette = extractPalette(bitmap, bitmap.width, bitmap.height)
+                  bitmap.close()
+                  if (palette[0]) toast(`Цвета фото: ${palette.map((swatch) => swatch.hex).join(' ')}`)
+                })()
+              }}
+            />
+          </label>
+          <Button tone="ghost" onClick={() => setGrid((value) => !value)}>Сетка</Button>
+          <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
+          <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
+        </div>
+        <div className="p-4" role="application" aria-label="Холст карусели">
+          <SlideStage
+            slide={slide}
+            width={doc.width}
+            height={doc.height}
+            zoom={zoom}
+            pan={pan}
+            selectedIds={selected}
+            showGrid={grid}
+            onSelect={setSelected}
+            onZoomPan={(nextZoom, nextPan) => {
+              setZoom(nextZoom)
+              setPan(nextPan)
+            }}
+            onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
+          />
+        </div>
+        <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-ink p-2 md:hidden">
+          <Button tone="ghost" onClick={() => add(createText(doc))}>Текст</Button>
+          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>PNG</Button>
+          <Button tone="ghost" onClick={() => exportAs('zip')}>ZIP</Button>
+        </div>
+      </section>
+      <aside className="border-l border-line p-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <Button tone="ghost" onClick={() => updateSelected({ locked: !selectedObjects[0]?.locked })}>Замок</Button>
+          <Button tone="ghost" onClick={() => { const result = duplicateObjects(doc, slideIndex, selected); commit(result.doc); setSelected(result.ids) }}>Дубль</Button>
+          <Button tone="ghost" onClick={() => { commit(removeObjects(doc, slideIndex, selected)); setSelected([]) }}>Удалить</Button>
+          <Button tone="ghost" onClick={() => commit(groupObjects(doc, slideIndex, selected, id()))}>Группа</Button>
+          <Button tone="ghost" onClick={() => commit(alignObjects(doc, slideIndex, selected, 'center'))}>Центр</Button>
+          <Button tone="ghost" onClick={() => commit(alignObjects(doc, slideIndex, selected, 'left'))}>Лево</Button>
+        </div>
+        {activeText && (
+          <div className="mt-4 space-y-2">
+            <textarea
+              className="h-28 w-full border border-line bg-ink p-2"
+              aria-label="Текст объекта"
+              value={activeText.text}
+              onFocus={() => setEditing(activeText.id)}
+              onChange={(event) => updateSelected({ text: event.target.value })}
+              onBlur={() => setEditing(null)}
+            />
+            <select
+              className="w-full border border-line bg-ink px-2 py-1"
+              aria-label="Шрифт"
+              value={activeText.fontFamily}
+              onChange={(event) => updateSelected({ fontFamily: event.target.value })}
+            >
+              {FONT_LIBRARY.map((font) => (
+                <option key={font.family} value={font.family}>{font.label}</option>
+              ))}
+            </select>
+            <label className="block text-xs text-muted">
+              Размер
+              <input className="w-full" type="range" min={12} max={180} value={activeText.fontSize} onChange={(event) => updateSelected({ fontSize: Number(event.target.value) })} />
+            </label>
+            <input aria-label="Цвет текста" type="color" value={toHex(activeText.fill)} onChange={(event) => updateSelected({ fill: event.target.value })} />
+          </div>
+        )}
+        <label className="mt-4 block text-xs text-muted">
+          Фон
+          <input
+            aria-label="Цвет фона"
+            type="color"
+            value={toHex(slide.background.fill)}
+            onChange={(event) =>
+              commit(patchSlide(doc, slideIndex, (current) => ({ ...current, background: { ...current.background, fill: event.target.value } })))
+            }
+          />
+        </label>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {EFFECTS.map((effect) => (
+            <button key={effect.id} type="button" className="border border-line px-2 py-1 text-left text-xs" onClick={() => commit(applyEffect(doc, slide.id, effect.id, selectedObjects))}>
+              {effect.label}
+            </button>
+          ))}
+        </div>
+        <label className="mt-4 block text-xs text-muted">
+          Шаблон
+          <select
+            className="mt-1 w-full border border-line bg-ink px-2 py-1"
+            value={doc.templateId}
+            aria-label="Шаблон"
+            onChange={(event) => {
+              if (!canUseTemplate(event.target.value, entitlements)) {
+                toast.error('Шаблон PRO недоступен без серверной оплаты.')
+                return
+              }
+              commit(materialize({ ...doc, templateId: templateById(event.target.value).id }))
+            }}
+          >
+            {TEMPLATES.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+                {template.pro ? ' · PRO' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="mt-3 block cursor-pointer text-xs text-muted">
+          Свой шрифт
+          <input
+            className="sr-only"
+            type="file"
+            accept=".ttf,.otf,.woff,.woff2"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (!file || !activeText) return
+              void (async () => {
+                if (file.size > 5_000_000) {
+                  toast.error('Шрифт больше 5 МБ')
+                  return
+                }
+                const bytes = new Uint8Array(await file.arrayBuffer())
+                if (!isFontKind(sniffBytes(bytes))) {
+                  toast.error('Нужен TTF, OTF, WOFF или WOFF2')
+                  return
+                }
+                const cyr = fontHasCyrillic(bytes)
+                if (cyr === 'no') {
+                  toast.error('В шрифте не найдена кириллица')
+                  return
+                }
+                if (cyr === 'unknown' && !window.confirm('Кириллицу не удалось проверить. Подключить шрифт?')) return
+                const family = file.name.replace(/\.[^.]+$/, '')
+                const face = new FontFace(family, bytes)
+                await face.load()
+                document.fonts.add(face)
+                await putAsset({ id: id(), projectId, kind: 'font', name: family, mime: file.type || 'font/ttf', blob: file })
+                updateSelected({ fontFamily: family })
+              })().catch(() => toast.error('Шрифт не загрузился'))
+            }}
+          />
+        </label>
+        <div className="mt-4 space-y-2">
+          <label className="block text-xs text-muted">
+            Качество JPG/PDF
+            <input type="range" min={0.6} max={0.95} step={0.01} value={quality} onChange={(event) => setQuality(Number(event.target.value))} />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <Button tone="paper" onClick={() => exportAs('png', slideIndex)}>PNG</Button>
+            <Button tone="paper" onClick={() => exportAs('jpeg', slideIndex)}>JPG</Button>
+            <Button tone="paper" onClick={() => exportAs('pdf')}>PDF</Button>
+            <Button tone="paper" onClick={() => exportAs('zip')}>ZIP</Button>
+          </div>
+        </div>
+        {editing && <p className="mt-2 text-xs text-muted">Текст пишется в объект на холсте.</p>}
+      </aside>
+    </div>
+  )
+}
+
+const toHex = (color: string): string => (color.startsWith('#') && color.length === 7 ? color : '#141311')

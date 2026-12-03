@@ -1,0 +1,417 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Konva from 'konva'
+import { Ellipse, Image as KonvaImage, Layer, Line, Path, Rect, Stage, Text, Transformer } from 'react-konva'
+import { getAsset } from '@/database/projects'
+import { STICKER_PATHS } from '@/features/carousel/stickers'
+import { textureCanvas } from '@/features/carousel/textures'
+import { ensureFonts } from '@/services/fonts'
+import type { ImageObject, SceneObject, Slide, TextObject } from '@/types/scene'
+
+type SlideStageProps = {
+  slide: Slide
+  width: number
+  height: number
+  zoom: number
+  pan: { x: number; y: number }
+  selectedIds: string[]
+  mode?: 'edit' | 'export'
+  showGrid?: boolean
+  guides?: { x: number | null; y: number | null }
+  onStage?: (stage: Konva.Stage | null) => void
+  onReady?: () => void
+  onSelect?: (ids: string[]) => void
+  onChange?: (object: SceneObject, commit: boolean) => void
+  onZoomPan?: (zoom: number, pan: { x: number; y: number }) => void
+}
+
+const useHtmlImage = (assetId: string | null) => {
+  const [image, setImage] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!assetId) return
+    let cancelled = false
+    let url = ''
+    void getAsset(assetId).then((asset) => {
+      if (!asset || cancelled) return
+      url = URL.createObjectURL(asset.blob)
+      const element = new window.Image()
+      element.onload = () => {
+        if (!cancelled) setImage(element)
+      }
+      element.src = url
+    })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [assetId])
+  return image
+}
+
+type NodeEvents = {
+  onMouseDown: (event: Konva.KonvaEventObject<MouseEvent>) => void
+  onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => void
+  onTransformEnd: (event: Konva.KonvaEventObject<Event>) => void
+}
+
+const SceneImage = ({ object, events }: { object: ImageObject; events?: NodeEvents }) => {
+  const image = useHtmlImage(object.assetId)
+  const ref = useRef<Konva.Image>(null)
+  useEffect(() => {
+    const node = ref.current
+    if (!node || !image) return
+    const active =
+      object.filters.blur ||
+      object.filters.brightness ||
+      object.filters.contrast ||
+      object.filters.saturation ||
+      object.filters.noise
+    if (active) node.cache()
+    else node.clearCache()
+    node.getLayer()?.batchDraw()
+  }, [image, object.filters])
+  if (!image) return null
+  const filters = [
+    object.filters.blur ? Konva.Filters.Blur : null,
+    object.filters.brightness ? Konva.Filters.Brighten : null,
+    object.filters.contrast ? Konva.Filters.Contrast : null,
+    object.filters.saturation ? Konva.Filters.HSL : null,
+    object.filters.noise ? Konva.Filters.Noise : null,
+  ].filter((filter): filter is (typeof Konva.Filters)['Blur'] => Boolean(filter))
+  return (
+    <KonvaImage
+      ref={ref}
+      id={object.id}
+      name="object"
+      image={image}
+      x={object.x}
+      y={object.y}
+      width={object.width}
+      height={object.height}
+      rotation={object.rotation}
+      opacity={object.opacity}
+      cornerRadius={object.mask === 'circle' ? Math.min(object.width, object.height) / 2 : object.cornerRadius}
+      shadowColor={object.shadowColor}
+      shadowBlur={object.shadowBlur}
+      stroke={object.frameColor}
+      strokeWidth={object.frameWidth}
+      filters={filters}
+      blurRadius={object.filters.blur}
+      brightness={object.filters.brightness}
+      contrast={object.filters.contrast}
+      saturation={object.filters.saturation}
+      noise={object.filters.noise}
+      draggable={!object.locked}
+      listening={!object.locked}
+      {...events}
+    />
+  )
+}
+
+const TextNode = ({ object, events }: { object: TextObject; events?: NodeEvents }) => (
+  <Text
+    id={object.id}
+    name="object"
+    text={object.text}
+    x={object.x}
+    y={object.y}
+    width={object.width}
+    height={object.height}
+    rotation={object.rotation}
+    opacity={object.opacity}
+    fontFamily={object.fontFamily}
+    fontSize={object.fontSize}
+    fontStyle={object.fontStyle}
+    fill={object.fill || undefined}
+    align={object.align}
+    lineHeight={object.lineHeight}
+    letterSpacing={object.letterSpacing}
+    stroke={object.stroke || undefined}
+    strokeWidth={object.strokeWidth}
+    shadowColor={object.shadowColor || undefined}
+    shadowBlur={object.shadowBlur}
+    shadowOffsetX={object.shadowOffsetX}
+    shadowOffsetY={object.shadowOffsetY}
+    draggable={!object.locked}
+    listening={!object.locked}
+    wrap="word"
+    {...events}
+  />
+)
+
+const gradientPoints = (angle: number, width: number, height: number) => {
+  const rad = ((angle - 90) * Math.PI) / 180
+  const cx = width / 2
+  const cy = height / 2
+  return {
+    start: { x: cx - Math.cos(rad) * cx, y: cy - Math.sin(rad) * cy },
+    end: { x: cx + Math.cos(rad) * cx, y: cy + Math.sin(rad) * cy },
+  }
+}
+
+export const SlideStage = ({
+  slide,
+  width,
+  height,
+  zoom,
+  pan,
+  selectedIds,
+  mode = 'edit',
+  showGrid = false,
+  guides,
+  onStage,
+  onReady,
+  onSelect,
+  onChange,
+  onZoomPan,
+}: SlideStageProps) => {
+  const transformer = useRef<Konva.Transformer>(null)
+  const stageRef = useRef<Konva.Stage>(null)
+  const texture = useMemo(() => textureCanvas(slide.background.texture), [slide.background.texture])
+  const points = slide.background.gradient
+    ? gradientPoints(slide.background.gradient.angle, width, height)
+    : null
+
+  useEffect(() => {
+    const families = slide.objects.flatMap((object) => (object.type === 'text' ? [object.fontFamily] : []))
+    let cancelled = false
+    void ensureFonts(families).then(() => {
+      if (!cancelled) onReady?.()
+      stageRef.current?.batchDraw()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [slide, onReady])
+
+  useEffect(() => {
+    const node = transformer.current
+    const stage = stageRef.current
+    if (!node || !stage || mode === 'export') return
+    const selected = selectedIds
+      .map((objectId) => stage.findOne(`#${objectId}`))
+      .filter((item): item is Konva.Node => Boolean(item))
+    node.nodes(selected)
+    node.getLayer()?.batchDraw()
+  }, [selectedIds, slide, mode])
+
+  const readNode = (object: SceneObject, node: Konva.Node): SceneObject => {
+    const scaleX = node.scaleX()
+    const scaleY = node.scaleY()
+    node.scaleX(1)
+    node.scaleY(1)
+    return {
+      ...object,
+      x: node.x(),
+      y: node.y(),
+      rotation: node.rotation(),
+      width: Math.max(12, node.width() * scaleX),
+      height: Math.max(12, node.height() * scaleY),
+    }
+  }
+
+  return (
+    <Stage
+      ref={(node) => {
+        stageRef.current = node
+        onStage?.(node)
+      }}
+      width={mode === 'export' ? width : Math.max(width * zoom + 80, 320)}
+      height={mode === 'export' ? height : Math.max(height * zoom + 80, 320)}
+      scaleX={mode === 'export' ? 1 : zoom}
+      scaleY={mode === 'export' ? 1 : zoom}
+      x={mode === 'export' ? 0 : pan.x}
+      y={mode === 'export' ? 0 : pan.y}
+      onMouseDown={(event) => {
+        if (event.target === event.target.getStage()) onSelect?.([])
+      }}
+      onWheel={(event) => {
+        if (mode === 'export' || !onZoomPan) return
+        event.evt.preventDefault()
+        const next = Math.min(2, Math.max(0.15, zoom * (event.evt.deltaY > 0 ? 0.94 : 1.06)))
+        onZoomPan(next, pan)
+      }}
+      draggable={mode === 'edit'}
+      onDragEnd={(event) => {
+        if (event.target !== event.target.getStage()) return
+        onZoomPan?.(zoom, { x: event.target.x(), y: event.target.y() })
+      }}
+    >
+      <Layer>
+        <Rect
+          x={0}
+          y={0}
+          width={width}
+          height={height}
+          fill={slide.background.fill}
+          fillLinearGradientStartPoint={points?.start}
+          fillLinearGradientEndPoint={points?.end}
+          fillLinearGradientColorStops={
+            slide.background.gradient ? [0, slide.background.gradient.from, 1, slide.background.gradient.to] : undefined
+          }
+          listening={false}
+        />
+        {texture && (
+          <Rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fillPatternImage={texture as unknown as HTMLImageElement}
+            fillPatternRepeat="repeat"
+            opacity={slide.background.textureAmount}
+            listening={false}
+          />
+        )}
+        {slide.background.tint && (
+          <Rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fill={slide.background.tint}
+            opacity={slide.background.tintOpacity}
+            listening={false}
+          />
+        )}
+        {slide.objects.map((object) => {
+          if (!object.visible) return null
+          const common = {
+            onMouseDown: (event: Konva.KonvaEventObject<MouseEvent>) => {
+              event.cancelBubble = true
+              const multi = event.evt.shiftKey
+              if (!onSelect) return
+              if (multi) {
+                onSelect(selectedIds.includes(object.id) ? selectedIds.filter((item) => item !== object.id) : [...selectedIds, object.id])
+              } else {
+                onSelect([object.id])
+              }
+            },
+            onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => onChange?.(readNode(object, event.target), true),
+            onTransformEnd: (event: Konva.KonvaEventObject<Event>) => onChange?.(readNode(object, event.target), true),
+          }
+          if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} />
+          if (object.type === 'image') return <SceneImage key={object.id} object={object} events={common} />
+          if (object.type === 'shape' && object.shape === 'ellipse') {
+            return (
+              <Ellipse
+                key={object.id}
+                id={object.id}
+                name="object"
+                x={object.x + object.width / 2}
+                y={object.y + object.height / 2}
+                radiusX={object.width / 2}
+                radiusY={object.height / 2}
+                rotation={object.rotation}
+                fill={object.fill}
+                stroke={object.stroke}
+                strokeWidth={object.strokeWidth}
+                opacity={object.opacity}
+                draggable={!object.locked}
+                listening={!object.locked}
+                {...common}
+              />
+            )
+          }
+          if (object.type === 'shape') {
+            return (
+              <Rect
+                key={object.id}
+                id={object.id}
+                name="object"
+                x={object.x}
+                y={object.y}
+                width={object.width}
+                height={object.height}
+                rotation={object.rotation}
+                cornerRadius={object.cornerRadius}
+                fill={object.fill}
+                stroke={object.stroke}
+                strokeWidth={object.strokeWidth}
+                opacity={object.opacity}
+                draggable={!object.locked}
+                listening={!object.locked}
+                {...common}
+              />
+            )
+          }
+          if (object.type === 'line') {
+            return (
+              <Line
+                key={object.id}
+                id={object.id}
+                name="object"
+                points={object.points}
+                stroke={object.stroke}
+                strokeWidth={object.strokeWidth}
+                opacity={object.opacity}
+                draggable={!object.locked}
+                listening={!object.locked}
+                {...common}
+              />
+            )
+          }
+          if (object.sticker === 'ring') {
+            return (
+              <Ellipse
+                key={object.id}
+                id={object.id}
+                name="object"
+                x={object.x + object.width / 2}
+                y={object.y + object.height / 2}
+                radiusX={object.width / 2}
+                radiusY={object.height / 2}
+                stroke={object.fill}
+                strokeWidth={Math.max(4, object.width * 0.08)}
+                rotation={object.rotation}
+                draggable={!object.locked}
+                {...common}
+              />
+            )
+          }
+          return (
+            <Path
+              key={object.id}
+              id={object.id}
+              name="object"
+              data={STICKER_PATHS[object.sticker]}
+              x={object.x + object.width / 2}
+              y={object.y + object.height / 2}
+              offsetX={50}
+              offsetY={50}
+              scaleX={object.width / 100}
+              scaleY={object.height / 100}
+              rotation={object.rotation}
+              fill={object.fill}
+              draggable={!object.locked}
+              {...common}
+            />
+          )
+        })}
+        {showGrid &&
+          Array.from({ length: 12 }, (_, index) => (
+            <Line
+              key={`v-${index}`}
+              points={[(width / 12) * index, 0, (width / 12) * index, height]}
+              stroke="rgba(20,19,17,0.15)"
+              strokeWidth={1}
+              listening={false}
+            />
+          ))}
+        {guides?.x !== null && guides?.x !== undefined && (
+          <Line points={[guides.x, 0, guides.x, height]} stroke="#d6ff3c" strokeWidth={1} listening={false} />
+        )}
+        {guides?.y !== null && guides?.y !== undefined && (
+          <Line points={[0, guides.y, width, guides.y]} stroke="#d6ff3c" strokeWidth={1} listening={false} />
+        )}
+        {mode === 'edit' && (
+          <Transformer
+            ref={transformer}
+            rotateEnabled
+            ignoreStroke
+            boundBoxFunc={(oldBox, newBox) => (newBox.width < 8 || newBox.height < 8 ? oldBox : newBox)}
+          />
+        )}
+      </Layer>
+    </Stage>
+  )
+}

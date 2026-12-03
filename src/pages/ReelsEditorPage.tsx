@@ -1,0 +1,525 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useParams } from 'react-router'
+import { useDropzone } from 'react-dropzone'
+import { toast } from 'sonner'
+import { bumpUsage, deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, readUsage, renameProject, saveProject } from '@/database/projects'
+import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
+import { probeMedia, ProbeError } from '@/engines/media/probe'
+import { renderReel } from '@/engines/media/renderReel'
+import { analyzeSpeech } from '@/engines/audio/workerClient'
+import { intensityVad } from '@/engines/audio/vad'
+import { readMonoAudio } from '@/engines/media/probe'
+import { GRADES, cssFilterFor } from '@/engines/rendering/grades'
+import { alignPlainText, buildEditSegments, keptSegments, mapOutputTime, moveSegment, outputDuration } from '@/engines/rendering/plan'
+import { SUBTITLE_STYLES, layoutSubtitle } from '@/engines/rendering/subtitles'
+import { ASR_MODELS, transcribePcm, type AsrSize } from '@/engines/transcription/transcribe'
+import { ensureFonts } from '@/services/fonts'
+import { BASIC_GRADES, canUseGrade, canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
+import type { EditSegment, ReelDocument, ReelSource } from '@/types/reel'
+import { useJobStore } from '@/stores/jobStore'
+import { downloadBlob, formatBytes, formatClock, id, localDay, safeFileName } from '@/utils/helpers'
+import { Button } from '@/components/ui'
+
+const MAX_SOURCE_SECONDS = 6 * 60
+
+export const ReelsEditorPage = () => {
+  const { projectId = '' } = useParams()
+  const [name, setName] = useState('Ролик')
+  const [doc, setDoc] = useState<ReelDocument | null>(null)
+  const [caps, setCaps] = useState<DeviceCapabilities | null>(null)
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const [outputUrl, setOutputUrl] = useState<string | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [time, setTime] = useState(0)
+  const [paste, setPaste] = useState('')
+  const [model, setModel] = useState<AsrSize>('tiny')
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const job = useJobStore()
+  const entitlements = entitlementsFor('free')
+
+  useEffect(() => {
+    void detectCapabilities().then(setCaps)
+    void getProject(projectId).then(async (record) => {
+      if (!record || record.kind !== 'reel') return
+      setName(record.name)
+      const document = record.document as ReelDocument
+      setDoc(document)
+      const assets = await listAssets(projectId)
+      const next: Record<string, string> = {}
+      for (const source of document.sources) {
+        const asset = assets.find((item) => item.id === source.id)
+        if (asset) next[source.id] = URL.createObjectURL(asset.blob)
+      }
+      setUrls(next)
+    })
+    return () => {
+      setUrls((current) => {
+        Object.values(current).forEach((url) => URL.revokeObjectURL(url))
+        return {}
+      })
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    if (!doc) return
+    const timer = window.setTimeout(() => {
+      void getProject(projectId).then((record) => {
+        if (!record) return
+        void saveProject({ ...record, name, document: doc })
+      })
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [doc, name, projectId])
+
+  const duration = doc ? outputDuration(doc.segments) / doc.speed : 0
+  const hit = doc ? mapOutputTime(doc.segments, time) : null
+
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    let last = performance.now()
+    const loop = (now: number) => {
+      const delta = (now - last) / 1000
+      last = now
+      setTime((current) => {
+        const next = current + delta
+        if (next >= duration) {
+          setPlaying(false)
+          return 0
+        }
+        return next
+      })
+      frame = requestAnimationFrame(loop)
+    }
+    frame = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, duration])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !hit) return
+    const url = urls[hit.segment.sourceId]
+    if (url && video.dataset.sourceId !== hit.segment.sourceId) {
+      video.src = url
+      video.dataset.sourceId = hit.segment.sourceId
+    }
+    if (Math.abs(video.currentTime - hit.sourceTime) > 0.18) video.currentTime = hit.sourceTime
+    if (playing) void video.play().catch(() => setPlaying(false))
+    else video.pause()
+  }, [hit, playing, urls])
+
+  const dropzone = useDropzone({
+    accept: { 'video/*': ['.mp4', '.mov', '.webm'] },
+    maxFiles: 6,
+    onDrop: (files) => {
+      void addFiles(files)
+    },
+  })
+
+  const addFiles = async (files: File[]) => {
+    if (!doc) return
+    if (doc.sources.length + files.length > 6) {
+      toast.error('Не больше 6 исходников за раз')
+      return
+    }
+    const sources: ReelSource[] = []
+    for (const file of files) {
+      if (file.size > 1.5 * 1024 * 1024 * 1024) {
+        toast.error(`${file.name} больше 1.5 ГБ`)
+        continue
+      }
+      try {
+        const probe = await probeMedia(file)
+        if (probe.duration > MAX_SOURCE_SECONDS) {
+          toast.error(`${file.name} длиннее 6 минут. Обрежьте файл перед загрузкой.`)
+          continue
+        }
+        const sourceId = id()
+        await putAsset({ id: sourceId, projectId, kind: 'video', name: file.name, mime: probe.mime, blob: file })
+        sources.push({
+          id: sourceId,
+          name: file.name,
+          mime: probe.mime,
+          duration: probe.duration,
+          width: probe.width,
+          height: probe.height,
+          videoCodec: probe.videoCodec,
+          audioCodec: probe.audioCodec,
+          hasAudio: probe.hasAudio,
+          canDecodeVideo: probe.canDecodeVideo,
+          canDecodeAudio: probe.canDecodeAudio,
+          size: file.size,
+          trimStart: 0,
+          trimEnd: probe.duration,
+        })
+        setUrls((current) => ({ ...current, [sourceId]: URL.createObjectURL(file) }))
+      } catch (error) {
+        toast.error(error instanceof ProbeError ? error.message : 'Файл не прочитан')
+      }
+    }
+    if (sources.length) setDoc({ ...doc, sources: [...doc.sources, ...sources] })
+  }
+
+  const update = (recipe: (current: ReelDocument) => ReelDocument) => {
+    setDoc((current) => (current ? recipe(current) : current))
+  }
+
+  const montage = async () => {
+    if (!doc) return
+    if (job.running) {
+      toast.error('Уже идёт обработка')
+      return
+    }
+    const used = await readUsage(localDay())
+    if (used >= entitlements.dailyMontages) {
+      toast.error('Бесплатный лимит: один автомонтаж в день на этом устройстве. Лимит локальный и не заменяет серверную проверку.')
+      return
+    }
+    const controller = new AbortController()
+    job.start('Собираем монтажный план', () => controller.abort())
+    try {
+      let segments: EditSegment[] = []
+      for (const source of doc.sources) {
+        const asset = await getAsset(source.id)
+        if (!asset) continue
+        if (!source.hasAudio || !source.canDecodeAudio) {
+          segments.push({
+            id: id(),
+            sourceId: source.id,
+            start: source.trimStart,
+            end: source.trimEnd,
+            text: '',
+            words: [],
+            kind: 'manual',
+            status: 'keep',
+            insert: null,
+            timing: 'energy',
+          })
+          continue
+        }
+        const pcm = await readMonoAudio(asset.blob, source.trimStart, source.trimEnd, 16000)
+        const speech = await analyzeSpeech(pcm, 16000, intensityVad(doc.intensity))
+        const shifted = speech.map((region) => ({
+          start: region.start + source.trimStart,
+          end: region.end + source.trimStart,
+        }))
+        segments = segments.concat(
+          buildEditSegments({
+            sourceId: source.id,
+            trimStart: source.trimStart,
+            trimEnd: source.trimEnd,
+            speech: shifted,
+            transcript: source.id === doc.sources[0]?.id ? doc.transcript : null,
+            intensity: doc.intensity,
+            inserts: doc.inserts,
+          }),
+        )
+      }
+      update((current) => ({ ...current, segments }))
+      await bumpUsage(localDay())
+      job.finish()
+      toast.success('Монтажный план готов')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') job.finish()
+      else job.fail(error instanceof Error ? error.message : 'Монтаж остановился')
+    }
+  }
+
+  const recognize = async () => {
+    if (!doc?.sources[0]) return
+    const asset = await getAsset(doc.sources[0].id)
+    if (!asset) return
+    const device = caps?.webgpu ? 'webgpu' : 'wasm'
+    job.start(`Качаем модель ${ASR_MODELS[model].label}`, () => undefined)
+    try {
+      const pcm = await readMonoAudio(asset.blob, doc.sources[0].trimStart, doc.sources[0].trimEnd, 16000)
+      const transcript = await transcribePcm({
+        pcm,
+        model,
+        device,
+        language: 'russian',
+        onProgress: (progress) => {
+          const ratio = progress.total ? (progress.loaded ?? 0) / progress.total : 0
+          job.setProgress(ratio, progress.status || 'Модель')
+        },
+      })
+      update((current) => ({ ...current, transcript }))
+      job.finish()
+      toast.success(transcript.timing === 'word' ? 'Есть границы слов' : 'Есть сегменты, границы слов приблизительные')
+    } catch (error) {
+      job.fail(error instanceof Error ? error.message : 'Распознавание не удалось')
+    }
+  }
+
+  const exportVideo = async () => {
+    if (!doc || job.running) return
+    if (!keptSegments(doc.segments).length) {
+      toast.error('Сначала соберите монтажный план')
+      return
+    }
+    const controller = new AbortController()
+    job.start('Готовим экспорт', () => controller.abort())
+    try {
+      const mode = caps?.mode ?? 'compatibility'
+      const size = exportSizeFor(doc.aspect, mode)
+      await ensureFonts([SUBTITLE_STYLES.find((style) => style.id === doc.subtitleStyle)?.font ?? 'Manrope', 'Unbounded'])
+      const sources = []
+      for (const source of doc.sources) {
+        const asset = await getAsset(source.id)
+        if (asset) sources.push({ id: source.id, file: asset.blob })
+      }
+      let music: Parameters<typeof renderReel>[0]['music'] = null
+      if (doc.music) {
+        const asset = await getAsset(doc.music.assetId)
+        if (asset) {
+          const context = new AudioContext()
+          const decoded = await context.decodeAudioData(await asset.blob.arrayBuffer())
+          await context.close()
+          music = {
+            buffer: decoded,
+            volume: doc.music.volume,
+            fadeIn: doc.music.fadeIn,
+            fadeOut: doc.music.fadeOut,
+            offset: doc.music.offset,
+            duck: doc.music.duck,
+          }
+        }
+      }
+      const result = await renderReel({
+        sources,
+        segments: doc.segments,
+        width: size.width,
+        height: size.height,
+        fps: mode === 'compatibility' ? 24 : doc.fps,
+        grade: doc.grade,
+        subtitleStyle: doc.subtitleStyle,
+        subtitlePosition: doc.subtitlePosition,
+        maxLines: doc.maxLines,
+        speed: doc.speed,
+        voice: doc.voice,
+        music,
+        watermark: entitlements.watermarkVideo,
+        quality: mode === 'performance' ? 'high' : 'medium',
+        signal: controller.signal,
+        onProgress: (progress, label) => job.setProgress(progress, label),
+      })
+      if (outputUrl) URL.revokeObjectURL(outputUrl)
+      const url = URL.createObjectURL(result.blob)
+      setOutputUrl(url)
+      downloadBlob(result.blob, safeFileName(name, result.extension))
+      await putAsset({
+        id: id(),
+        projectId,
+        kind: 'export',
+        name: `${name}.${result.extension}`,
+        mime: result.mime,
+        blob: result.blob,
+      }).catch(() => toast('Файл скачан. В хранилище он не поместился.'))
+      await markExported(projectId)
+      job.finish()
+      toast.success(`Файл ${result.extension.toUpperCase()}, кодек ${result.videoCodec}${result.audioCodec ? ` / ${result.audioCodec}` : ' без звука'}`)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') job.finish()
+      else job.fail(error instanceof Error ? error.message : 'Экспорт остановился')
+    }
+  }
+
+  const lines = useMemo(() => {
+    if (!hit) return []
+    return layoutSubtitle({
+      words: hit.segment.words.map((word) => ({
+        text: word.text,
+        start: hit.outputStart + (word.start - hit.segment.start) / (doc?.speed ?? 1),
+        end: hit.outputStart + (word.end - hit.segment.start) / (doc?.speed ?? 1),
+      })),
+      time,
+      width: 1080,
+      height: 1920,
+      style: SUBTITLE_STYLES.find((style) => style.id === doc?.subtitleStyle) ?? SUBTITLE_STYLES[0]!,
+      position: doc?.subtitlePosition ?? 'bottom',
+      maxLines: doc?.maxLines ?? 2,
+    })
+  }, [hit, time, doc])
+
+  if (!doc) return <p className="p-8 text-muted">Загружаем ролик…</p>
+
+  return (
+    <div className="grid gap-4 px-4 py-6 lg:grid-cols-[320px_1fr_300px]">
+      <section>
+        <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label="Название ролика" value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
+        <p className="mt-2 text-xs text-muted">
+          {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? 'да' : 'нет'} · WebGPU ${caps.webgpu ? 'да' : 'нет'} · Worker ${caps.workers ? 'да' : 'нет'}` : 'Проверяем устройство…'}
+        </p>
+        <div {...dropzone.getRootProps()} className="mt-4 border border-dashed border-line p-4" role="button" tabIndex={0} aria-label="Загрузить видео">
+          <input {...dropzone.getInputProps()} />
+          Перетащите MP4, MOV или WebM. Файлы остаются в браузере.
+        </div>
+        <ul className="mt-4 space-y-3">
+          {doc.sources.map((source) => (
+            <li key={source.id} className="border border-line p-2 text-xs">
+              <video src={urls[source.id]} className="mb-2 h-20 w-full bg-black object-cover" muted />
+              <p>{source.name}</p>
+              <p className="text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · звук {source.hasAudio ? source.audioCodec : 'нет'}</p>
+              <label className="mt-1 block">
+                Начало
+                <input type="range" min={0} max={source.duration} step={0.1} value={source.trimStart} onChange={(event) => update((current) => ({ ...current, sources: current.sources.map((item) => item.id === source.id ? { ...item, trimStart: Number(event.target.value) } : item) }))} />
+              </label>
+              <button type="button" className="text-signal" onClick={() => { URL.revokeObjectURL(urls[source.id] ?? ''); void deleteAsset(source.id); update((current) => ({ ...current, sources: current.sources.filter((item) => item.id !== source.id), segments: current.segments.filter((segment) => segment.sourceId !== source.id) })) }}>Удалить</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <div className={`mx-auto bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: cssFilterFor(doc.grade) }}>
+          <div className="relative h-full">
+            <video ref={videoRef} className="h-full w-full object-cover" playsInline />
+            <div className="pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center">
+              {lines.map((line, index) => (
+                <p key={index} className="text-lg font-bold text-paper" style={{ fontFamily: doc.subtitleStyle.includes('mono') ? 'JetBrains Mono' : 'Unbounded' }}>
+                  {line.words.map((word) => (
+                    <span key={`${word.text}-${word.x}`} style={{ color: word.active ? '#d6ff3c' : '#f3eee6', opacity: word.opacity }}>
+                      {word.text}{' '}
+                    </span>
+                  ))}
+                </p>
+              ))}
+            </div>
+            {entitlements.watermarkVideo && <p className="absolute bottom-3 left-3 text-[10px] tracking-widest text-paper">CREATIVE STUDIO</p>}
+          </div>
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <Button onClick={() => setPlaying((value) => !value)}>{playing ? 'Пауза' : 'Превью нарезки'}</Button>
+          <input aria-label="Позиция" type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="flex-1" />
+          <span className="font-mono text-xs">{formatClock(time)} / {formatClock(duration)}</span>
+        </div>
+        <div className="mt-4 flex gap-1 overflow-x-auto">
+          {keptSegments(doc.segments).map((segment) => (
+            <button
+              key={segment.id}
+              type="button"
+              className="min-w-16 border border-line px-2 py-3 text-left text-[10px]"
+              onClick={() => {
+                let cursor = 0
+                for (const item of keptSegments(doc.segments)) {
+                  if (item.id === segment.id) {
+                    setTime(cursor)
+                    return
+                  }
+                  cursor += (item.end - item.start) / doc.speed
+                }
+              }}
+            >
+              {formatClock(segment.end - segment.start)}
+            </button>
+          ))}
+        </div>
+        {outputUrl && (
+          <video className="mt-4 w-full" src={outputUrl} controls />
+        )}
+      </section>
+      <aside className="space-y-3 text-sm">
+        <label className="block">Формат
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.aspect} aria-label="Формат" onChange={(event) => update((current) => ({ ...current, aspect: event.target.value as ReelDocument['aspect'] }))}>
+            <option value="9:16">9:16</option>
+            <option value="1:1">1:1</option>
+            <option value="16:9">16:9</option>
+          </select>
+        </label>
+        <label className="block">Интенсивность
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.intensity} aria-label="Интенсивность" onChange={(event) => update((current) => ({ ...current, intensity: event.target.value as ReelDocument['intensity'] }))}>
+            <option value="gentle">Gentle</option>
+            <option value="dynamic">Dynamic</option>
+            <option value="fast">Fast</option>
+          </select>
+        </label>
+        <label className="block">Скорость {doc.speed.toFixed(2)}
+          <input type="range" min={0.85} max={1.25} step={0.01} value={doc.speed} onChange={(event) => update((current) => ({ ...current, speed: Number(event.target.value) }))} />
+        </label>
+        <label className="block">Цвет
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.grade} aria-label="Цветокор" onChange={(event) => {
+            if (!canUseGrade(event.target.value, entitlements) && !(BASIC_GRADES as readonly string[]).includes(event.target.value)) {
+              toast.error('Этот стиль цвета отмечен как PRO.')
+              return
+            }
+            update((current) => ({ ...current, grade: event.target.value as ReelDocument['grade'] }))
+          }}>
+            {GRADES.map((grade) => <option key={grade.id} value={grade.id}>{grade.label}{grade.pro ? ' · PRO' : ''}</option>)}
+          </select>
+        </label>
+        <label className="block">Субтитры
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.subtitleStyle} aria-label="Стиль субтитров" onChange={(event) => {
+            if (!canUseSubtitle(event.target.value, entitlements)) {
+              toast.error('Стиль PRO недоступен без оплаты.')
+              return
+            }
+            update((current) => ({ ...current, subtitleStyle: event.target.value }))
+          }}>
+            {SUBTITLE_STYLES.map((style) => <option key={style.id} value={style.id}>{style.name}{style.pro ? ' · PRO' : ''}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.inserts} onChange={(event) => update((current) => ({ ...current, inserts: event.target.checked }))} /> Графические вставки по словам</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.voice.denoise} onChange={(event) => update((current) => ({ ...current, voice: { ...current.voice, denoise: event.target.checked } }))} /> Снижение стационарного шума</label>
+        <div className="flex gap-2">
+          <select aria-label="Модель распознавания" className="border border-line bg-ink px-2" value={model} onChange={(event) => setModel(event.target.value as AsrSize)}>
+            <option value="tiny">Tiny ~{ASR_MODELS.tiny.approxMb} МБ</option>
+            <option value="base">Base ~{ASR_MODELS.base.approxMb} МБ</option>
+          </select>
+          <Button tone="ghost" onClick={() => void recognize()}>Распознать речь</Button>
+        </div>
+        <textarea className="h-20 w-full border border-line bg-ink p-2" aria-label="Текст вручную" placeholder="Или вставьте текст. Таймкоды будут приблизительными." value={paste} onChange={(event) => setPaste(event.target.value)} />
+        <Button tone="ghost" onClick={() => {
+          const regions = doc.segments.length ? keptSegments(doc.segments) : doc.sources.map((source) => ({ start: source.trimStart, end: source.trimEnd, sourceId: source.id }))
+          const aligned = alignPlainText(regions, paste)
+          if (!aligned.length) return
+          update((current) => ({
+            ...current,
+            transcript: {
+              model: null,
+              language: 'ru',
+              text: paste,
+              timing: 'estimated',
+              segments: aligned.map((item) => ({ id: id(), start: item.start, end: item.end, text: item.text, words: item.words, timing: 'estimated' as const })),
+            },
+          }))
+          toast('Текст разложен приблизительно, это не распознавание.')
+        }}>Применить текст</Button>
+        <Button onClick={() => void montage()}>Сделать красиво</Button>
+        <Button tone="paper" onClick={() => void exportVideo()}>Скачать видео</Button>
+        <ul className="max-h-64 space-y-2 overflow-auto">
+          {doc.segments.map((segment, index) => (
+            <li key={segment.id} className="border border-line p-2 text-xs">
+              <p>{formatClock(segment.start)}–{formatClock(segment.end)} · {segment.timing === 'word' ? 'слова точные' : segment.timing === 'estimated' ? 'слова приблизительные' : 'по энергии'}</p>
+              <textarea className="mt-1 w-full bg-ink" value={segment.text} aria-label={`Текст фрагмента ${index + 1}`} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
+              <div className="mt-1 flex gap-2">
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, -1) }))}>Выше</button>
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, 1) }))}>Ниже</button>
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, status: item.status === 'keep' ? 'cut' : 'keep' } : item) }))}>{segment.status === 'keep' ? 'Убрать' : 'Вернуть'}</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <label className="block text-xs text-muted">
+          Своя музыка. Права на трек остаются на вас.
+          <input className="mt-1 block w-full" type="file" accept="audio/*" onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (!file) return
+            void (async () => {
+              const context = new AudioContext()
+              try {
+                await context.decodeAudioData(await file.arrayBuffer())
+              } catch {
+                toast.error('Аудио не декодируется')
+                await context.close()
+                return
+              }
+              await context.close()
+              const assetId = id()
+              await putAsset({ id: assetId, projectId, kind: 'audio', name: file.name, mime: file.type || 'audio/mpeg', blob: file })
+              update((current) => ({ ...current, music: { assetId, volume: 0.18, fadeIn: 0.4, fadeOut: 0.8, offset: 0, duck: true } }))
+            })()
+          }} />
+        </label>
+      </aside>
+    </div>
+  )
+}
