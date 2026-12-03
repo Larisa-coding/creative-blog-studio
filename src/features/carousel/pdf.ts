@@ -1,3 +1,5 @@
+import { tr } from '@/i18n/locale'
+
 type PdfPage = { jpeg: Uint8Array; width: number; height: number }
 
 const encoder = new TextEncoder()
@@ -14,7 +16,7 @@ const concat = (parts: Uint8Array[]): Uint8Array => {
 }
 
 export const buildPdf = (pages: PdfPage[]): Uint8Array => {
-  if (!pages.length) throw new Error('Нет страниц для PDF')
+  if (!pages.length) throw new Error(tr('Нет страниц для PDF', 'There are no pages for the PDF'))
   const chunks: Uint8Array[] = []
   let length = 0
   const push = (part: string | Uint8Array) => {

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n/locale'
 import type Konva from 'konva'
 import { createRoot } from 'react-dom/client'
 import JSZip from 'jszip'
@@ -47,7 +48,7 @@ const renderSlideBlob = async (
   const blob = (await holder.stage?.toBlob({ mimeType: mime, quality, pixelRatio: 1 })) ?? null
   root.unmount()
   host.remove()
-  if (!blob) throw new Error('Не удалось отрисовать слайд')
+  if (!blob) throw new Error(tr('Не удалось отрисовать слайд', 'Could not render the slide'))
   return blob
 }
 

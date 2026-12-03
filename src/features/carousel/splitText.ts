@@ -1,3 +1,4 @@
+import { tr } from '@/i18n/locale'
 import type { SourceBlock, SourceSlide } from '@/types/scene'
 
 export type { SourceBlock, SourceSlide }
@@ -175,7 +176,7 @@ export const packBlocks = (blocks: SourceBlock[], budget: number): SourceSlide[]
     return [
       {
         id: uid(),
-        blocks: [{ id: uid(), kind: 'heading', text: 'Новый слайд', emphasis: false }],
+        blocks: [{ id: uid(), kind: 'heading', text: tr('Новый слайд', 'New slide'), emphasis: false }],
       },
     ]
   }
@@ -235,7 +236,7 @@ export const slideCopy = (slide: SourceSlide): { kicker: string; title: string; 
     .filter((block) => block.kind !== 'heading' && block !== sub)
     .map((block) => block.text)
     .join('\n\n')
-  const title = heading?.text || sub?.text || body.split('\n')[0] || 'Без названия'
+  const title = heading?.text || sub?.text || body.split('\n')[0] || tr('Без названия', 'Untitled')
   return {
     kicker: '',
     title,

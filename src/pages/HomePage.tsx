@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { motion } from 'motion/react'
 import { TEMPLATES } from '@/features/carousel/catalog'
 import { listProjects, storageEstimate, type ProjectSummary } from '@/database/projects'
+import { useTemplateFace } from '@/i18n/catalogEn'
+import { useTr } from '@/i18n/locale'
 import { formatBytes } from '@/utils/helpers'
 
 export const HomePage = () => {
@@ -16,28 +18,35 @@ export const HomePage = () => {
 
   const carousels = projects.filter((project) => project.kind === 'carousel').slice(0, 3)
   const reels = projects.filter((project) => project.kind === 'reel').slice(0, 3)
+  const t = useTr()
+  const face = useTemplateFace()
 
   return (
     <div>
       <section className="lab-grid border-b border-line px-4 py-10 md:px-8 md:py-16">
-        <p className="font-mono text-[11px] tracking-[0.22em] text-acid">ЛАБОРАТОРИЯ КАДРА / 01</p>
+        <p className="font-mono text-[11px] tracking-[0.22em] text-acid">{t('ЛАБОРАТОРИЯ КАДРА / 01', 'FRAME LAB / 01')}</p>
         <h1 className="mt-4 max-w-5xl font-display text-5xl leading-[0.9] text-paper md:text-7xl">
-          Две студии.
+          {t('Две студии.', 'Two studios.')}
           <span className="mt-2 block font-editorial text-4xl font-normal italic text-paper-dim md:text-6xl">
-            Один рабочий стол.
+            {t('Один рабочий стол.', 'One desk.')}
           </span>
         </h1>
         <p className="mt-6 max-w-xl text-base text-paper-dim">
-          Карусели собираются из текста и шаблонов. Ролики режутся из ваших исходников прямо в браузере.
-          Файлы не отправляются на сервер.
+          {t(
+            'Карусели собираются из текста и шаблонов. Ролики режутся из ваших исходников прямо в браузере. Файлы не отправляются на сервер.',
+            'Carousels are built from text and templates. Reels are cut from your files in the browser. Files are not sent to a server.',
+          )}
         </p>
       </section>
       <section className="grid lg:grid-cols-[1.2fr_0.8fr]">
         <article className="bg-paper px-4 py-8 text-ink md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-signal">CAROUSEL STUDIO</p>
-          <h2 className="mt-3 font-display text-4xl leading-none">Слайды с характером</h2>
+          <h2 className="mt-3 font-display text-4xl leading-none">{t('Слайды с характером', 'Slides with a point of view')}</h2>
           <p className="mt-4 max-w-md text-sm">
-            Тема и фото сразу становятся несколькими готовыми каруселями. Дальше правите текст и композицию.
+            {t(
+              'Тема и фото сразу становятся несколькими готовыми каруселями. Дальше правите текст и композицию.',
+              'A topic and a photo become several finished carousels. Then you edit the words and the layout.',
+            )}
           </p>
           <div className="mt-6 flex gap-3">
             {TEMPLATES.slice(0, 3).map((template, index) => (
@@ -51,22 +60,25 @@ export const HomePage = () => {
                 }}
               >
                 <span className="font-mono text-[9px]" style={{ color: template.palette.accent }}>
-                  {template.kicker}
+                  {face(template).kicker}
                 </span>
-                <p className="mt-6 font-display text-sm leading-tight">{template.name}</p>
+                <p className="mt-6 font-display text-sm leading-tight">{face(template).name}</p>
               </div>
             ))}
           </div>
           <Link to="/carousel/new" className="mt-8 inline-flex bg-ink px-4 py-3 text-sm font-semibold text-paper">
-            Создать карусель
+            {t('Создать карусель', 'Create a carousel')}
           </Link>
-          <Recent items={carousels} empty="Каруселей пока нет." />
+          <Recent items={carousels} empty={t('Каруселей пока нет.', 'No carousels yet.')} recent={t('Последние', 'Recent')} />
         </article>
         <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
-          <h2 className="mt-3 font-display text-4xl leading-none">Сделать красиво</h2>
+          <h2 className="mt-3 font-display text-4xl leading-none">{t('Сделать красиво', 'Make it look good')}</h2>
           <p className="mt-4 max-w-sm text-sm text-paper-dim">
-            Паузы, нарезка, субтитры, цвет и звук. Сборка идёт на устройстве через WebCodecs.
+            {t(
+              'Паузы, нарезка, субтитры, цвет и звук. Сборка идёт на устройстве через WebCodecs.',
+              'Pauses, cuts, subtitles, color, and sound. The edit runs on the device through WebCodecs.',
+            )}
           </p>
           <motion.div
             className="mx-auto mt-8 h-[420px] w-[236px] border border-paper bg-ink p-3"
@@ -74,22 +86,22 @@ export const HomePage = () => {
             animate={{ y: 0, opacity: 1 }}
           >
             <div className="flex h-full flex-col justify-end bg-panel p-3">
-              <p className="font-display text-2xl leading-none text-acid">слово</p>
-              <p className="mt-2 text-sm text-paper">за словом, в такт речи</p>
+              <p className="font-display text-2xl leading-none text-acid">{t('слово', 'word')}</p>
+              <p className="mt-2 text-sm text-paper">{t('за словом, в такт речи', 'after word, in time with speech')}</p>
               <div className="mt-4 h-1 w-16 bg-signal" />
             </div>
           </motion.div>
           <Link to="/reels/new" className="mt-8 inline-flex bg-signal px-4 py-3 text-sm font-semibold text-ink">
-            Создать Reels
+            {t('Создать Reels', 'Create a Reel')}
           </Link>
-          <Recent items={reels} empty="Видеопроектов пока нет." light />
+          <Recent items={reels} empty={t('Видеопроектов пока нет.', 'No video projects yet.')} recent={t('Последние', 'Recent')} light />
         </article>
       </section>
       <section className="border-t border-line px-4 py-8 md:px-8">
         <div className="flex items-end justify-between gap-4">
-          <h2 className="font-display text-2xl">Шаблоны</h2>
+          <h2 className="font-display text-2xl">{t('Шаблоны', 'Templates')}</h2>
           <Link to="/carousel/new" className="text-sm text-acid">
-            Открыть мастер
+            {t('Открыть мастер', 'Open the wizard')}
           </Link>
         </div>
         <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
@@ -101,8 +113,8 @@ export const HomePage = () => {
               style={{ background: template.palette.bg, color: template.palette.ink }}
             >
               <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
-              <span className="mt-4 block font-display text-sm leading-tight">{template.name}</span>
-              <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{template.blurb}</span>
+              <span className="mt-4 block font-display text-sm leading-tight">{face(template).name}</span>
+              <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
               <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
                 {template.category}
                 {template.pro ? ' · PRO' : ''}
@@ -112,18 +124,18 @@ export const HomePage = () => {
         </div>
       </section>
       <footer className="grid gap-3 border-t border-line px-4 py-6 text-sm text-muted md:grid-cols-3 md:px-8">
-        <p>Локальное хранилище: {storage ? `${formatBytes(storage.usage)} из ${formatBytes(storage.quota)}` : 'считаем…'}</p>
-        <p>Бесплатный тариф: базовые шаблоны, один автомонтаж в день, знак на видео.</p>
-        <p>Браузер может очистить данные. Скачивайте важные проекты.</p>
+        <p>{t('Локальное хранилище:', 'Local storage:')} {storage ? `${formatBytes(storage.usage)} ${t('из', 'of')} ${formatBytes(storage.quota)}` : t('считаем…', 'counting…')}</p>
+        <p>{t('Бесплатный тариф: базовые шаблоны, один автомонтаж в день, знак на видео.', 'Free plan: basic templates, one auto-edit a day, a mark on the video.')}</p>
+        <p>{t('Браузер может очистить данные. Скачивайте важные проекты.', 'The browser can clear this data. Download projects you need to keep.')}</p>
       </footer>
     </div>
   )
 }
 
-const Recent = ({ items, empty, light = false }: { items: ProjectSummary[]; empty: string; light?: boolean }) => (
+const Recent = ({ items, empty, recent, light = false }: { items: ProjectSummary[]; empty: string; recent: string; light?: boolean }) => (
   <div className="mt-8">
     <p className={`font-mono text-[11px] tracking-[0.16em] uppercase ${light ? 'text-muted' : 'text-ink/60'}`}>
-      Последние
+      {recent}
     </p>
     {items.length === 0 ? (
       <p className="mt-2 text-sm">{empty}</p>

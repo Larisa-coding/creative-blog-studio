@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router'
+import { useTr } from '@/i18n/locale'
 import { AppShell } from '@/layouts/AppShell'
 import { NotFoundPage, PrivacyPage } from '@/pages/InfoPages'
 
@@ -19,9 +20,11 @@ const ReelsEditorPage = lazy(() =>
   import('@/pages/ReelsEditorPage').then((module) => ({ default: module.ReelsEditorPage })),
 )
 
-export const App = () => (
+export const App = () => {
+  const t = useTr()
+  return (
   <BrowserRouter>
-    <Suspense fallback={<p className="p-8 text-muted">Открываем студию…</p>}>
+    <Suspense fallback={<p className="p-8 text-muted">{t('Открываем студию…', 'Opening the studio…')}</p>}>
       <Routes>
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
@@ -37,4 +40,5 @@ export const App = () => (
       </Routes>
     </Suspense>
   </BrowserRouter>
-)
+  )
+}

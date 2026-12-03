@@ -1,3 +1,4 @@
+import { tr } from '@/i18n/locale'
 import type Konva from 'konva'
 import { createRoot } from 'react-dom/client'
 import {
@@ -57,7 +58,7 @@ export const renderMovingSlide = async (
   onProgress?: (label: string) => void,
 ): Promise<{ blob: Blob; mime: string; extension: 'mp4' | 'webm' }> => {
   const slide = doc.slides[index]
-  if (!slide) throw new Error('Слайд не найден')
+  if (!slide) throw new Error(tr('Слайд не найден', 'Slide not found'))
   const families = slide.objects.flatMap((object) => (object.type === 'text' ? [object.fontFamily] : []))
   await ensureFonts(families)
   const mediaKey = `motion-${index}-${crypto.randomUUID()}`
@@ -87,9 +88,9 @@ export const renderMovingSlide = async (
       )
     })
     const stage = holder.stage
-    if (!stage) throw new Error('Слайд не собрался')
+    if (!stage) throw new Error(tr('Слайд не собрался', 'The slide did not render'))
     const clips = [...document.querySelectorAll<HTMLVideoElement>(`video[data-carousel-key="${CSS.escape(mediaKey)}"]`)]
-    if (!clips.length) throw new Error('Видео слайда не открылось')
+    if (!clips.length) throw new Error(tr('Видео слайда не открылось', 'The slide video did not open'))
     for (const clip of clips) clip.pause()
     const rawDuration = Math.max(...clips.map((clip) => (Number.isFinite(clip.duration) ? clip.duration : 0)))
     const duration = Math.min(30, Math.max(0.8, rawDuration || 2))
@@ -113,12 +114,12 @@ export const renderMovingSlide = async (
         frameRate: FPS,
       })
     }
-    if (!codec) throw new Error('Этот браузер не умеет собирать MP4 и WebM.')
+    if (!codec) throw new Error(tr('Этот браузер не умеет собирать MP4 и WebM.', 'This browser cannot build MP4 or WebM.'))
     const canvas = document.createElement('canvas')
     canvas.width = doc.width
     canvas.height = doc.height
     const context = canvas.getContext('2d')
-    if (!context) throw new Error('Canvas 2D недоступен.')
+    if (!context) throw new Error(tr('Canvas 2D недоступен.', 'Canvas 2D is unavailable.'))
     const target = new BufferTarget()
     const output = new Output({ format, target })
     const track = new CanvasSource(canvas, { codec, quality: new Quality('medium') })
@@ -137,7 +138,7 @@ export const renderMovingSlide = async (
     track.close()
     await output.finalize()
     const buffer = target.buffer
-    if (!buffer) throw new Error('Ролик не собрался')
+    if (!buffer) throw new Error(tr('Ролик не собрался', 'The clip did not encode'))
     const mime = extension === 'mp4' ? 'video/mp4' : 'video/webm'
     return { blob: new Blob([buffer], { type: mime }), mime, extension }
   } finally {

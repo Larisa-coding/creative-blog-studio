@@ -1,3 +1,4 @@
+import { tr } from '@/i18n/locale'
 import { isVideoKind, sniffBytes } from '@/utils/sniff'
 
 export const MAX_CAROUSEL_VIDEO_SECONDS = 30
@@ -30,11 +31,11 @@ export const readVideoDuration = (file: Blob): Promise<number> =>
 
 export const assertCarouselVideo = async (file: File): Promise<void> => {
   if (file.size > MAX_CAROUSEL_VIDEO_BYTES) {
-    throw new Error('Видео больше 50 МБ. Для карусели нужен короткий ролик.')
+    throw new Error(tr('Видео больше 50 МБ. Для карусели нужен короткий ролик.', 'Video is over 50 MB. A carousel needs a short clip.'))
   }
   const duration = await readVideoDuration(file)
   if (Number.isFinite(duration) && duration > MAX_CAROUSEL_VIDEO_SECONDS) {
-    throw new Error('В карусель берём ролик до 30 секунд.')
+    throw new Error(tr('В карусель берём ролик до 30 секунд.', 'Carousel clips can be up to 30 seconds.'))
   }
 }
 

@@ -1,3 +1,4 @@
+import { tr } from '@/i18n/locale'
 import { create } from 'zustand'
 
 type JobState = {
@@ -26,6 +27,6 @@ export const useJobStore = create<JobState>((set) => ({
   start: (label, cancel) => set({ running: true, progress: 0, label, error: null, cancel }),
   setProgress: (progress, label) => set({ progress, label }),
   fail: (error) => set({ running: false, error, cancel: null }),
-  finish: () => set({ running: false, progress: 1, label: 'Готово', cancel: null }),
+  finish: () => set({ running: false, progress: 1, label: tr('Готово', 'Done'), cancel: null }),
   setUpdate: (apply) => set({ updateReady: true, applyUpdate: apply }),
 }))

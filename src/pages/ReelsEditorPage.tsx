@@ -7,7 +7,9 @@ import { deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, 
 import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
 import { probeMedia, ProbeError } from '@/engines/media/probe'
 import { renderReel } from '@/engines/media/renderReel'
-import { drawInsert, INSERT_LABELS } from '@/engines/rendering/inserts'
+import { drawInsert, INSERT_LABELS, insertLabel } from '@/engines/rendering/inserts'
+import { GRADE_EN, LOOK_EN, SUBTITLE_EN } from '@/i18n/catalogEn'
+import { tr, useLocale, useTr } from '@/i18n/locale'
 import { analyzeSpeech } from '@/engines/audio/workerClient'
 import { intensityVad } from '@/engines/audio/vad'
 import { readMonoAudio } from '@/engines/media/probe'
@@ -29,7 +31,7 @@ const MAX_SOURCE_SECONDS = 6 * 60
 
 export const ReelsEditorPage = () => {
   const { projectId = '' } = useParams()
-  const [name, setName] = useState('Ролик')
+  const [name, setName] = useState(() => tr('Ролик', 'Reel'))
   const [doc, setDoc] = useState<ReelDocument | null>(null)
   const [caps, setCaps] = useState<DeviceCapabilities | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -44,6 +46,8 @@ export const ReelsEditorPage = () => {
   const videoRef = useRef<HTMLVideoElement>(null)
   const job = useJobStore()
   const entitlements = entitlementsFor('free')
+  const t = useTr()
+  const locale = useLocale()
 
   const insertCanvas = useRef<HTMLCanvasElement>(null)
 
@@ -147,19 +151,19 @@ export const ReelsEditorPage = () => {
   const addFiles = async (files: File[]) => {
     if (!doc) return
     if (doc.sources.length + files.length > 6) {
-      toast.error('Не больше 6 исходников за раз')
+      toast.error(t('Не больше 6 исходников за раз', 'No more than 6 sources at once'))
       return
     }
     const sources: ReelSource[] = []
     for (const file of files) {
       if (file.size > 1.5 * 1024 * 1024 * 1024) {
-        toast.error(`${file.name} больше 1.5 ГБ`)
+        toast.error(t(`${file.name} больше 1.5 ГБ`, `${file.name} is over 1.5 GB`))
         continue
       }
       try {
         const probe = await probeMedia(file)
         if (probe.duration > MAX_SOURCE_SECONDS) {
-          toast.error(`${file.name} длиннее 6 минут. Обрежьте файл перед загрузкой.`)
+          toast.error(t(`${file.name} длиннее 6 минут. Обрежьте файл перед загрузкой.`, `${file.name} is longer than 6 minutes. Trim it before upload.`))
           continue
         }
         const sourceId = id()
@@ -182,7 +186,7 @@ export const ReelsEditorPage = () => {
         })
         setUrls((current) => ({ ...current, [sourceId]: URL.createObjectURL(file) }))
       } catch (error) {
-        toast.error(error instanceof ProbeError ? error.message : 'Файл не прочитан')
+        toast.error(error instanceof ProbeError ? error.message : t('Файл не прочитан', 'The file could not be read'))
       }
     }
     if (sources.length) {
@@ -199,11 +203,11 @@ export const ReelsEditorPage = () => {
   const montage = async () => {
     if (!doc) return
     if (job.running) {
-      toast.error('Уже идёт обработка')
+      toast.error(t('Уже идёт обработка', 'Something is already processing'))
       return
     }
     const controller = new AbortController()
-    job.start('Собираем монтажный план', () => controller.abort())
+    job.start(t('Собираем монтажный план', 'Building the edit plan'), () => controller.abort())
     try {
       let segments: EditSegment[] = []
       for (const source of doc.sources) {
@@ -255,10 +259,10 @@ export const ReelsEditorPage = () => {
       }
       update((current) => ({ ...current, segments }))
       job.finish()
-      toast.success('Монтажный план готов')
+      toast.success(t('Монтажный план готов', 'The edit plan is ready'))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
-      else job.fail(error instanceof Error ? error.message : 'Монтаж остановился')
+      else job.fail(error instanceof Error ? error.message : t('Монтаж остановился', 'The edit stopped'))
     }
   }
 
@@ -266,30 +270,30 @@ export const ReelsEditorPage = () => {
     if (!doc) return
     const source = doc.sources[0]
     if (!source) {
-      toast.error('Сначала добавьте видео со звуком')
+      toast.error(t('Сначала добавьте видео со звуком', 'Add a video with sound first'))
       return
     }
     if (!source.hasAudio) {
-      toast.error('В этом видео нет звуковой дорожки')
+      toast.error(t('В этом видео нет звуковой дорожки', 'This video has no audio track'))
       return
     }
     if (job.running) {
-      toast.error('Уже идёт обработка')
+      toast.error(t('Уже идёт обработка', 'Something is already processing'))
       return
     }
     const voiceModel = ASR_MODELS[model]
-    job.start(`Качаем модель ${voiceModel.label}, около ${voiceModel.approxMb} МБ`, () => undefined)
-    toast(`Качаю модель ${voiceModel.label}. Прогресс виден у кнопки, первый раз это долго.`)
+    job.start(t(`Качаем модель ${voiceModel.label}, около ${voiceModel.approxMb} МБ`, `Downloading ${voiceModel.label}, about ${voiceModel.approxMb} MB`), () => undefined)
+    toast(t(`Качаю модель ${voiceModel.label}. Прогресс виден у кнопки, первый раз это долго.`, `Downloading ${voiceModel.label}. Progress is by the button. The first time takes a while.`))
     try {
       const asset = await getAsset(source.id)
       if (!asset) {
-        job.fail('Файл видео не найден в проекте')
+        job.fail(t('Файл видео не найден в проекте', 'The video file was not found in the project'))
         return
       }
-      job.setProgress(0.02, 'Читаем звук')
+      job.setProgress(0.02, t('Читаем звук', 'Reading audio'))
       const pcm = await readMonoAudio(asset.blob, source.trimStart, source.trimEnd, 16000)
       if (!pcm.length) {
-        job.fail('Звук из видео не прочитался')
+        job.fail(t('Звук из видео не прочитался', 'Audio could not be read from the video'))
         return
       }
       const device = caps?.webgpu ? 'webgpu' : 'wasm'
@@ -300,7 +304,7 @@ export const ReelsEditorPage = () => {
         language: 'russian',
         onProgress: (progress) => {
           const ratio = progress.total ? (progress.loaded ?? 0) / progress.total : 0
-          job.setProgress(Math.max(0.05, ratio), progress.status || `Модель ${voiceModel.label}`)
+          job.setProgress(Math.max(0.05, ratio), progress.status || t(`Модель ${voiceModel.label}`, `Model ${voiceModel.label}`))
         },
       })
       const heard = transcript.text.trim()
@@ -320,17 +324,17 @@ export const ReelsEditorPage = () => {
         return { ...current, transcript, notes: heard || current.notes, segments }
       })
       job.finish()
-      toast.success(heard ? 'Речь распознана и вписана в текст' : 'Модель отработала, но фраз не нашла')
+      toast.success(heard ? t('Речь распознана и вписана в текст', 'Speech was recognized and written into the text') : t('Модель отработала, но фраз не нашла', 'The model finished, but found no phrases'))
     } catch (error) {
-      job.fail(error instanceof Error ? error.message : 'Распознавание не удалось')
+      job.fail(error instanceof Error ? error.message : t('Распознавание не удалось', 'Recognition failed'))
     }
   }
 
   const writeCopy = async () => {
     if (!doc || job.running) return
-    job.start('Пишем текст ролика', () => undefined)
+    job.start(t('Пишем текст ролика', 'Writing the reel text'), () => undefined)
     try {
-      const written = await draftReelCopy(topic, keywords)
+      const written = await draftReelCopy(topic, keywords, locale)
       update((current) => {
         const kept = keptSegments(current.segments)
         const segments = current.segments.map((segment) => {
@@ -343,21 +347,21 @@ export const ReelsEditorPage = () => {
       })
       setPaste(written.lines.join('\n'))
       job.finish()
-      toast(written.source === 'model' ? 'Текст ролика написала модель' : 'Сеть модели не ответила, текст собран на устройстве')
+      toast(written.source === 'model' ? t('Текст ролика написала модель', 'The model wrote the reel text') : t('Сеть модели не ответила, текст собран на устройстве', 'The model network did not answer, so the text was written on the device'))
     } catch (error) {
-      job.fail(error instanceof Error ? error.message : 'Текст не собрался')
+      job.fail(error instanceof Error ? error.message : t('Текст не собрался', 'The text did not come together'))
     }
   }
 
   const exportVideo = async () => {
     if (!doc || job.running) return
     if (!keptSegments(doc.segments).length) {
-      toast.error('Сначала соберите монтажный план')
+      toast.error(t('Сначала соберите монтажный план', 'Build the edit plan first'))
       return
     }
     const controller = new AbortController()
     setGalleryFile(null)
-    job.start('Готовим экспорт', () => controller.abort())
+    job.start(t('Готовим экспорт', 'Preparing the export'), () => controller.abort())
     try {
       const mode = caps?.mode ?? 'compatibility'
       const size = exportSizeFor(doc.aspect, mode)
@@ -412,15 +416,15 @@ export const ReelsEditorPage = () => {
       setGalleryFile(file)
       if (readSaveTarget() === 'file') {
         downloadBlob(file, file.name)
-        toast('Видео сохраняется на устройство')
+        toast(t('Видео сохраняется на устройство', 'The video is saving to the device'))
       } else if (file.type === 'video/webm') {
-        toast.error('Телефон собрал WebM. Галерея принимает MP4, ссылкой файл не открываю.')
+        toast.error(t('Телефон собрал WebM. Галерея принимает MP4, ссылкой файл не открываю.', 'The phone made a WebM. The gallery accepts MP4, so I will not open it as a link.'))
       } else {
         const outcome = await shareVideoFile(file, name)
         if (outcome === 'blocked') {
-          toast('Ролик готов. Нажмите «Сохранить в галерею» ещё раз и выберите «Сохранить видео».')
+          toast(t('Ролик готов. Нажмите «Сохранить в галерею» ещё раз и выберите «Сохранить видео».', 'The clip is ready. Tap “Save to gallery” again and choose “Save Video”.'))
         }
-        if (outcome === 'shared') toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+        if (outcome === 'shared') toast.success(t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
       }
       await putAsset({
         id: id(),
@@ -429,21 +433,21 @@ export const ReelsEditorPage = () => {
         name: `${name}.${result.extension}`,
         mime: result.mime,
         blob: result.blob,
-      }).catch(() => toast('Файл скачан. В хранилище он не поместился.'))
+      }).catch(() => toast(t('Файл скачан. В хранилище он не поместился.', 'The file downloaded. It did not fit in storage.')))
       await markExported(projectId)
       job.finish()
-      toast.success(`Файл ${result.extension.toUpperCase()}, кодек ${result.videoCodec}${result.audioCodec ? ` / ${result.audioCodec}` : ' без звука'}`)
+      toast.success(t(`Файл ${result.extension.toUpperCase()}, кодек ${result.videoCodec}${result.audioCodec ? ` / ${result.audioCodec}` : ' без звука'}`, `File ${result.extension.toUpperCase()}, codec ${result.videoCodec}${result.audioCodec ? ` / ${result.audioCodec}` : ', no audio'}`))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
-      else job.fail(error instanceof Error ? error.message : 'Экспорт остановился')
+      else job.fail(error instanceof Error ? error.message : t('Экспорт остановился', 'Export stopped'))
     }
   }
 
   const handleSaveVideo = async () => {
     if (galleryFile && readSaveTarget() === 'gallery' && galleryFile.type !== 'video/webm') {
       const outcome = await shareVideoFile(galleryFile, name)
-      if (outcome === 'shared') toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
-      if (outcome === 'blocked') toast.error('Меню сохранения не открылось. Нажмите кнопку ещё раз.')
+      if (outcome === 'shared') toast.success(t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
+      if (outcome === 'blocked') toast.error(t('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
       return
     }
     await exportVideo()
@@ -466,7 +470,7 @@ export const ReelsEditorPage = () => {
       canvas.height = 640
     }
     drawInsert(context, insertTheme, canvas.width, canvas.height, time)
-  }, [insertTheme, time])
+  }, [insertTheme, time, locale])
 
   const lines = useMemo(() => {
     if (!hit) return []
@@ -485,19 +489,19 @@ export const ReelsEditorPage = () => {
     })
   }, [hit, time, doc])
 
-  if (!doc) return <p className="p-8 text-muted">Загружаем ролик…</p>
+  if (!doc) return <p className="p-8 text-muted">{t('Загружаем ролик…', 'Loading the reel…')}</p>
 
   return (
     <div className="grid min-w-0 gap-4 overflow-x-clip px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
       <section className="min-w-0">
-        <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label="Название ролика" value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
+        <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label={t('Название ролика', 'Reel name')} value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
         <p className="mt-2 text-xs text-muted">
-          {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? 'да' : 'нет'} · WebGPU ${caps.webgpu ? 'да' : 'нет'} · Worker ${caps.workers ? 'да' : 'нет'}` : 'Проверяем устройство…'}
+          {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? t('да', 'yes') : t('нет', 'no')} · WebGPU ${caps.webgpu ? t('да', 'yes') : t('нет', 'no')} · Worker ${caps.workers ? t('да', 'yes') : t('нет', 'no')}` : t('Проверяем устройство…', 'Checking the device…')}
         </p>
         <div {...dropzone.getRootProps()} className="mt-4 border border-dashed border-line p-4">
-          <p>Добавьте несколько роликов. «Склеить ролики» ставит их друг за другом, сверху вниз.</p>
+          <p>{t('Добавьте несколько роликов. «Склеить ролики» ставит их друг за другом, сверху вниз.', 'Add a few clips. “Stitch clips” puts them one after another, top to bottom.')}</p>
           <div className="mt-3">
-            <FilePick label="Добавить видео" accept="video/mp4,video/quicktime,video/webm,video/*" multiple onFiles={(files) => void addFiles(files)} />
+            <FilePick label={t('Добавить видео', 'Add a video')} accept="video/mp4,video/quicktime,video/webm,video/*" multiple onFiles={(files) => void addFiles(files)} />
           </div>
         </div>
         <ul className="mt-4 space-y-3">
@@ -505,7 +509,7 @@ export const ReelsEditorPage = () => {
             <li key={source.id} className="border border-line p-2 text-xs">
               <video src={urls[source.id]} className="mb-2 h-20 w-full bg-black object-cover" muted />
               <p>{source.name}</p>
-              <p className="break-words text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · звук {source.hasAudio ? source.audioCodec : 'нет'}</p>
+              <p className="break-words text-muted">{formatClock(source.duration)} · {source.width}×{source.height} · {source.videoCodec} · {formatBytes(source.size)} · {t('звук', 'audio')} {source.hasAudio ? source.audioCodec : t('нет', 'none')}</p>
               <div className="mt-1 flex gap-2">
                 <button type="button" onClick={() => update((current) => {
                   const next = current.sources.slice()
@@ -514,7 +518,7 @@ export const ReelsEditorPage = () => {
                   const [item] = next.splice(index, 1)
                   next.splice(target, 0, item!)
                   return { ...current, sources: next }
-                })}>Выше</button>
+                })}>{t('Выше', 'Up')}</button>
                 <button type="button" onClick={() => update((current) => {
                   const next = current.sources.slice()
                   const target = index + 1
@@ -522,13 +526,13 @@ export const ReelsEditorPage = () => {
                   const [item] = next.splice(index, 1)
                   next.splice(target, 0, item!)
                   return { ...current, sources: next }
-                })}>Ниже</button>
+                })}>{t('Ниже', 'Down')}</button>
               </div>
               <label className="mt-1 block">
-                Начало
+                {t('Начало', 'Start')}
                 <input type="range" min={0} max={source.duration} step={0.1} value={source.trimStart} onChange={(event) => update((current) => ({ ...current, sources: current.sources.map((item) => item.id === source.id ? { ...item, trimStart: Number(event.target.value) } : item) }))} />
               </label>
-              <button type="button" className="text-signal" onClick={() => { URL.revokeObjectURL(urls[source.id] ?? ''); void deleteAsset(source.id); update((current) => ({ ...current, sources: current.sources.filter((item) => item.id !== source.id), segments: current.segments.filter((segment) => segment.sourceId !== source.id) })) }}>Удалить</button>
+              <button type="button" className="text-signal" onClick={() => { URL.revokeObjectURL(urls[source.id] ?? ''); void deleteAsset(source.id); update((current) => ({ ...current, sources: current.sources.filter((item) => item.id !== source.id), segments: current.segments.filter((segment) => segment.sourceId !== source.id) })) }}>{t('Удалить', 'Delete')}</button>
             </li>
           ))}
         </ul>
@@ -559,17 +563,17 @@ export const ReelsEditorPage = () => {
               <p className="pointer-events-none absolute inset-x-4 bottom-[22%] bg-ink/80 px-3 py-2 text-center font-display text-lg text-paper">{doc.endLine}</p>
             )}
             {hit?.segment.insert && hit.local >= hit.segment.insert.offset && hit.local <= hit.segment.insert.offset + hit.segment.insert.duration && (
-              <p className="pointer-events-none absolute left-3 top-3 bg-acid px-2 py-1 font-mono text-[10px] text-ink">Врезка · {INSERT_LABELS[hit.segment.insert.theme]}</p>
+              <p className="pointer-events-none absolute left-3 top-3 bg-acid px-2 py-1 font-mono text-[10px] text-ink">{t('Врезка', 'Insert')} · {insertLabel(hit.segment.insert.theme)}</p>
             )}
             {entitlements.watermarkVideo && <p className="absolute bottom-3 left-3 text-[10px] tracking-widest text-paper">CREATIVE STUDIO</p>}
           </div>
         </div>
         <div className="mt-3 space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <Button className="shrink-0" onClick={() => setPlaying((value) => !value)}>{playing ? 'Пауза' : 'Превью'}</Button>
+            <Button className="shrink-0" onClick={() => setPlaying((value) => !value)}>{playing ? t('Пауза', 'Pause') : t('Превью', 'Preview')}</Button>
             <span className="font-mono text-xs tabular-nums">{formatClock(time)} / {formatClock(duration)}</span>
           </div>
-          <input aria-label="Позиция" type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="block w-full" />
+          <input aria-label={t('Позиция', 'Position')} type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="block w-full" />
         </div>
         <div className="mt-4 flex min-w-0 touch-pan-x gap-1 overflow-x-auto">
           {keptSegments(doc.segments).map((segment) => (
@@ -597,13 +601,13 @@ export const ReelsEditorPage = () => {
         )}
       </section>
       <aside className="min-w-0 space-y-3 text-sm">
-        <label className="block">Тема ролика
-          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label="Тема ролика" value={topic} onChange={(event) => setTopic(event.target.value)} />
+        <label className="block">{t('Тема ролика', 'Reel topic')}
+          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label={t('Тема ролика', 'Reel topic')} value={topic} onChange={(event) => setTopic(event.target.value)} />
         </label>
-        <label className="block">Слова
-          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label="Слова ролика" value={keywords} onChange={(event) => setKeywords(event.target.value)} />
+        <label className="block">{t('Слова', 'Words')}
+          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label={t('Слова ролика', 'Reel words')} value={keywords} onChange={(event) => setKeywords(event.target.value)} />
         </label>
-        <Button tone="ghost" onClick={() => void writeCopy()}>Написать текст</Button>
+        <Button tone="ghost" onClick={() => void writeCopy()}>{t('Написать текст', 'Write the text')}</Button>
         <div className="grid grid-cols-2 gap-2">
           {REEL_LOOKS.map((look) => (
             <button
@@ -613,66 +617,66 @@ export const ReelsEditorPage = () => {
               className={`border px-2 py-2 text-left text-xs ${doc.look === look.id ? 'border-acid bg-acid text-ink' : 'border-line bg-transparent text-paper'}`}
               onClick={() => update((current) => applyLook(current, look.id))}
             >
-              <span className="block font-semibold">{look.name}</span>
-              <span className="mt-1 block">{look.note}</span>
+              <span className="block font-semibold">{locale === 'en' ? (LOOK_EN[look.id]?.name ?? look.name) : look.name}</span>
+              <span className="mt-1 block">{locale === 'en' ? (LOOK_EN[look.id]?.note ?? look.note) : look.note}</span>
             </button>
           ))}
         </div>
-        <label className="block">Формат
-          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.aspect} aria-label="Формат" onChange={(event) => update((current) => ({ ...current, aspect: event.target.value as ReelDocument['aspect'] }))}>
+        <label className="block">{t('Формат', 'Format')}
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.aspect} aria-label={t('Формат', 'Format')} onChange={(event) => update((current) => ({ ...current, aspect: event.target.value as ReelDocument['aspect'] }))}>
             <option value="9:16">9:16</option>
             <option value="1:1">1:1</option>
             <option value="16:9">16:9</option>
           </select>
         </label>
-        <label className="block">Интенсивность
-          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.intensity} aria-label="Интенсивность" onChange={(event) => update((current) => ({ ...current, intensity: event.target.value as ReelDocument['intensity'] }))}>
+        <label className="block">{t('Интенсивность', 'Intensity')}
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.intensity} aria-label={t('Интенсивность', 'Intensity')} onChange={(event) => update((current) => ({ ...current, intensity: event.target.value as ReelDocument['intensity'] }))}>
             <option value="gentle">Gentle</option>
             <option value="dynamic">Dynamic</option>
             <option value="fast">Fast</option>
           </select>
         </label>
-        <label className="block">Скорость {doc.speed.toFixed(2)}
+        <label className="block">{t('Скорость', 'Speed')} {doc.speed.toFixed(2)}
           <input type="range" min={0.85} max={1.25} step={0.01} value={doc.speed} onChange={(event) => update((current) => ({ ...current, speed: Number(event.target.value) }))} />
         </label>
-        <label className="block">Цвет
-          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.grade} aria-label="Цветокор" onChange={(event) => {
+        <label className="block">{t('Цвет', 'Color')}
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.grade} aria-label={t('Цветокор', 'Color grade')} onChange={(event) => {
             if (!canUseGrade(event.target.value, entitlements) && !(BASIC_GRADES as readonly string[]).includes(event.target.value)) {
-              toast.error('Этот стиль цвета отмечен как PRO.')
+              toast.error(t('Этот стиль цвета отмечен как PRO.', 'This color style is marked PRO.'))
               return
             }
             update((current) => ({ ...current, grade: event.target.value as ReelDocument['grade'] }))
           }}>
-            {GRADES.map((grade) => <option key={grade.id} value={grade.id}>{grade.label}{grade.pro ? ' · PRO' : ''}</option>)}
+            {GRADES.map((grade) => <option key={grade.id} value={grade.id}>{t(grade.label, GRADE_EN[grade.id] ?? grade.label)}{grade.pro ? ' · PRO' : ''}</option>)}
           </select>
         </label>
-        <label className="block">Субтитры
-          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.subtitleStyle} aria-label="Стиль субтитров" onChange={(event) => {
+        <label className="block">{t('Субтитры', 'Subtitles')}
+          <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.subtitleStyle} aria-label={t('Стиль субтитров', 'Subtitle style')} onChange={(event) => {
             if (!canUseSubtitle(event.target.value, entitlements)) {
-              toast.error('Стиль PRO недоступен без оплаты.')
+              toast.error(t('Стиль PRO недоступен без оплаты.', 'This PRO style needs payment.'))
               return
             }
             update((current) => ({ ...current, subtitleStyle: event.target.value }))
           }}>
-            {SUBTITLE_STYLES.map((style) => <option key={style.id} value={style.id}>{style.name}{style.pro ? ' · PRO' : ''}</option>)}
+            {SUBTITLE_STYLES.map((style) => <option key={style.id} value={style.id}>{t(style.name, SUBTITLE_EN[style.id] ?? style.name)}{style.pro ? ' · PRO' : ''}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.inserts} onChange={(event) => update((current) => ({ ...current, inserts: event.target.checked }))} /> Врезки по смыслу</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.voice.denoise} onChange={(event) => update((current) => ({ ...current, voice: { ...current.voice, denoise: event.target.checked } }))} /> Снижение стационарного шума</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.inserts} onChange={(event) => update((current) => ({ ...current, inserts: event.target.checked }))} /> {t('Врезки по смыслу', 'Inserts by meaning')}</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={doc.voice.denoise} onChange={(event) => update((current) => ({ ...current, voice: { ...current.voice, denoise: event.target.checked } }))} /> {t('Снижение стационарного шума', 'Reduce steady noise')}</label>
         <div className="flex gap-2">
-          <select aria-label="Модель распознавания" className="border border-line bg-ink px-2" value={model} onChange={(event) => setModel(event.target.value as AsrSize)}>
-            <option value="tiny">Tiny ~{ASR_MODELS.tiny.approxMb} МБ</option>
-            <option value="base">Base ~{ASR_MODELS.base.approxMb} МБ</option>
+          <select aria-label={t('Модель распознавания', 'Recognition model')} className="border border-line bg-ink px-2" value={model} onChange={(event) => setModel(event.target.value as AsrSize)}>
+            <option value="tiny">Tiny ~{ASR_MODELS.tiny.approxMb} {t('МБ', 'MB')}</option>
+            <option value="base">Base ~{ASR_MODELS.base.approxMb} {t('МБ', 'MB')}</option>
           </select>
-          <Button tone="ghost" onClick={() => void recognize()}>Распознать речь</Button>
+          <Button tone="ghost" onClick={() => void recognize()}>{t('Распознать речь', 'Recognize speech')}</Button>
         </div>
         {job.running && <p className="text-xs text-acid" role="status">{job.label}</p>}
-        <textarea className="h-20 w-full border border-line bg-ink p-2 text-paper placeholder:text-muted" aria-label="Текст вручную" placeholder="Или вставьте текст. Таймкоды будут приблизительными." value={paste} onChange={(event) => setPaste(event.target.value)} />
+        <textarea className="h-20 w-full border border-line bg-ink p-2 text-paper placeholder:text-muted" aria-label={t('Текст вручную', 'Text by hand')} placeholder={t('Или вставьте текст. Таймкоды будут приблизительными.', 'Or paste text. The timings will be approximate.')} value={paste} onChange={(event) => setPaste(event.target.value)} />
         <Button tone="ghost" onClick={() => {
           const regions = doc.segments.length ? keptSegments(doc.segments) : doc.sources.map((source) => ({ start: source.trimStart, end: source.trimEnd, sourceId: source.id }))
           const aligned = alignPlainText(regions, paste)
           if (!aligned.length) {
-            toast.error(paste.trim() ? 'Сначала добавьте видео' : 'Вставьте текст или нажмите «Распознать речь»')
+            toast.error(paste.trim() ? t('Сначала добавьте видео', 'Add a video first') : t('Вставьте текст или нажмите «Распознать речь»', 'Paste text or tap “Recognize speech”'))
             return
           }
           update((current) => ({
@@ -691,37 +695,37 @@ export const ReelsEditorPage = () => {
               return { ...segment, text: line.text, words: line.words, timing: 'estimated' as const }
             }),
           }))
-          toast('Текст разложен приблизительно, это не распознавание.')
-        }}>Применить текст</Button>
-        <label className="block">Ретушь {Math.round(doc.retouch * 100)}
-          <input aria-label="Ретушь" type="range" min={0} max={1} step={0.01} value={doc.retouch} onChange={(event) => update((current) => ({ ...current, retouch: Number(event.target.value) }))} />
+          toast(t('Текст разложен приблизительно, это не распознавание.', 'The text is laid out approximately. This is not recognition.'))
+        }}>{t('Применить текст', 'Apply text')}</Button>
+        <label className="block">{t('Ретушь', 'Retouch')} {Math.round(doc.retouch * 100)}
+          <input aria-label={t('Ретушь', 'Retouch')} type="range" min={0} max={1} step={0.01} value={doc.retouch} onChange={(event) => update((current) => ({ ...current, retouch: Number(event.target.value) }))} />
         </label>
         <Button tone="ghost" onClick={() => {
           if (doc.sources.length < 2) {
-            toast.error('Добавьте хотя бы два видео')
+            toast.error(t('Добавьте хотя бы два видео', 'Add at least two videos'))
             return
           }
           const segments = stitchSources(doc.sources)
           update((current) => ({ ...current, segments }))
-          toast(`Склеено роликов: ${segments.length}. Порядок — сверху вниз.`)
-        }}>Склеить ролики</Button>
-        <Button onClick={() => void montage()}>Сделать красиво</Button>
+          toast(t(`Склеено роликов: ${segments.length}. Порядок — сверху вниз.`, `Clips stitched: ${segments.length}. Order is top to bottom.`))
+        }}>{t('Склеить ролики', 'Stitch clips')}</Button>
+        <Button onClick={() => void montage()}>{t('Сделать красиво', 'Make it look good')}</Button>
         <Button tone={readSaveTarget() === 'gallery' ? 'signal' : 'paper'} onClick={() => void handleSaveVideo()}>
-          {readSaveTarget() === 'gallery' ? 'Сохранить в галерею' : 'Скачать видео'}
+          {readSaveTarget() === 'gallery' ? t('Сохранить в галерею', 'Save to gallery') : t('Скачать видео', 'Download video')}
         </Button>
         {readSaveTarget() === 'gallery' && (
-          <p className="text-xs text-muted">Меню телефона: выберите «Сохранить видео». Ролик ляжет в галерею, не ссылкой.</p>
+          <p className="text-xs text-muted">{t('Меню телефона: выберите «Сохранить видео». Ролик ляжет в галерею, не ссылкой.', 'On the phone menu, choose “Save Video”. The clip goes into the gallery, not as a link.')}</p>
         )}
         <ul className="max-h-64 space-y-2 overflow-auto">
           {doc.segments.map((segment, index) => (
             <li key={segment.id} className="border border-line p-2 text-xs">
-              <p>{formatClock(segment.start)}–{formatClock(segment.end)} · {segment.timing === 'word' ? 'слова точные' : segment.timing === 'estimated' ? 'слова приблизительные' : 'по энергии'}</p>
-              <textarea className="mt-1 w-full border border-line bg-ink p-1 text-paper" value={segment.text} aria-label={`Текст фрагмента ${index + 1}`} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
+              <p>{formatClock(segment.start)}–{formatClock(segment.end)} · {segment.timing === 'word' ? t('слова точные', 'words are exact') : segment.timing === 'estimated' ? t('слова приблизительные', 'words are approximate') : t('по энергии', 'by energy')}</p>
+              <textarea className="mt-1 w-full border border-line bg-ink p-1 text-paper" value={segment.text} aria-label={t(`Текст фрагмента ${index + 1}`, `Segment text ${index + 1}`)} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
               <label className="mt-1 block">
-                Врезка
+                {t('Врезка', 'Insert')}
                 <select
                   className="mt-1 w-full border border-line bg-ink px-1"
-                  aria-label={`Врезка фрагмента ${index + 1}`}
+                  aria-label={t(`Врезка фрагмента ${index + 1}`, `Segment insert ${index + 1}`)}
                   value={segment.insert?.theme ?? ''}
                   onChange={(event) => {
                     const theme = event.target.value as ThemeId | ''
@@ -736,24 +740,24 @@ export const ReelsEditorPage = () => {
                     }))
                   }}
                 >
-                  <option value="">Без врезки</option>
-                  {Object.entries(INSERT_LABELS).map(([theme, label]) => (
-                    <option key={theme} value={theme}>{label}</option>
+                  <option value="">{t('Без врезки', 'No insert')}</option>
+                  {Object.keys(INSERT_LABELS).map((theme) => (
+                    <option key={theme} value={theme}>{insertLabel(theme as ThemeId)}</option>
                   ))}
                 </select>
               </label>
               <div className="mt-1 flex gap-2">
-                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, -1) }))}>Выше</button>
-                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, 1) }))}>Ниже</button>
-                <button type="button" onClick={() => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, status: item.status === 'keep' ? 'cut' : 'keep' } : item) }))}>{segment.status === 'keep' ? 'Убрать' : 'Вернуть'}</button>
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, -1) }))}>{t('Выше', 'Up')}</button>
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, 1) }))}>{t('Ниже', 'Down')}</button>
+                <button type="button" onClick={() => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, status: item.status === 'keep' ? 'cut' : 'keep' } : item) }))}>{segment.status === 'keep' ? t('Убрать', 'Cut') : t('Вернуть', 'Restore')}</button>
               </div>
             </li>
           ))}
         </ul>
         <div className="text-xs text-muted">
-          <p>Своя музыка. Права на трек остаются на вас.</p>
+          <p>{t('Своя музыка. Права на трек остаются на вас.', 'Your own music. The rights to the track stay with you.')}</p>
           <div className="mt-2">
-            <FilePick label="Добавить музыку" accept="audio/*" tone="ghost" onFiles={(files) => {
+            <FilePick label={t('Добавить музыку', 'Add music')} accept="audio/*" tone="ghost" onFiles={(files) => {
             const file = files[0]
             if (!file) return
             void (async () => {
@@ -761,7 +765,7 @@ export const ReelsEditorPage = () => {
               try {
                 await context.decodeAudioData(await file.arrayBuffer())
               } catch {
-                toast.error('Аудио не декодируется')
+                toast.error(t('Аудио не декодируется', 'The audio cannot be decoded'))
                 await context.close()
                 return
               }

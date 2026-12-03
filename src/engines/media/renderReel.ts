@@ -11,6 +11,7 @@ import {
   WebMOutputFormat,
 } from 'mediabunny'
 import { denoiseOffThread, stretchOffThread } from '@/engines/audio/workerClient'
+import { tr } from '@/i18n/locale'
 import { openVideoTrack, readMonoAudio } from '@/engines/media/probe'
 import { drawInsert } from '@/engines/rendering/inserts'
 import { gradeById } from '@/engines/rendering/grades'
@@ -306,7 +307,7 @@ const paintWatermark = (context: CanvasRenderingContext2D, width: number, height
 
 export const renderReel = async (request: RenderRequest): Promise<RenderOutput> => {
   const segments = keptSegments(request.segments)
-  if (!segments.length) throw new Error('Нет фрагментов для сборки.')
+  if (!segments.length) throw new Error(tr('Нет фрагментов для сборки.', 'There are no segments to assemble.'))
   throwIfAborted(request.signal)
   const duration = outputDuration(segments) / request.speed
   const frames = Math.max(1, Math.ceil(duration * request.fps))
@@ -330,7 +331,7 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
     })
   }
   if (!videoCodec) {
-    throw new Error('Этот браузер не умеет кодировать MP4 и WebM. Экспорт видео недоступен.')
+    throw new Error(tr('Этот браузер не умеет кодировать MP4 и WebM. Экспорт видео недоступен.', 'This browser cannot encode MP4 or WebM. Video export is unavailable.'))
   }
 
   const sampleRate = 48000
@@ -354,7 +355,7 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
   canvas.width = request.width
   canvas.height = request.height
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) throw new Error('Canvas 2D недоступен.')
+  if (!context) throw new Error(tr('Canvas 2D недоступен.', 'Canvas 2D is unavailable.'))
   const videoSource = new CanvasSource(canvas, { codec: videoCodec, quality: new Quality(request.quality) })
   output.addVideoTrack(videoSource, { frameRate: request.fps })
   const audioCodec = await getFirstEncodableAudioCodec(format.getSupportedAudioCodecs(), {
@@ -455,7 +456,7 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
     for (const item of opened.values()) item.input.dispose()
   }
   const buffer = target.buffer
-  if (!buffer) throw new Error('Кодер не вернул файл.')
+  if (!buffer) throw new Error(tr('Кодер не вернул файл.', 'The encoder returned no file.'))
   const mime = extension === 'mp4' ? 'video/mp4' : 'video/webm'
   return {
     blob: new Blob([buffer], { type: mime }),

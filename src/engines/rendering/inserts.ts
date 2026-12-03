@@ -1,3 +1,5 @@
+import { INSERT_EN } from '@/i18n/catalogEn'
+import { currentLocale } from '@/i18n/locale'
 import type { ThemeId } from '@/types/reel'
 
 export const INSERT_LABELS: Record<ThemeId, string> = {
@@ -25,8 +27,10 @@ export const INSERT_LABELS: Record<ThemeId, string> = {
   laugh: 'Шутка',
 }
 
+export const insertLabel = (theme: ThemeId): string => (currentLocale() === 'en' ? INSERT_EN[theme] : INSERT_LABELS[theme])
+
 const paintLabel = (context: CanvasRenderingContext2D, theme: ThemeId, width: number, height: number) => {
-  const text = INSERT_LABELS[theme]
+  const text = insertLabel(theme)
   context.font = `700 ${Math.round(width * 0.045)}px "Unbounded", sans-serif`
   const boxWidth = Math.min(width * 0.78, context.measureText(text).width + width * 0.08)
   context.fillStyle = '#141311'
