@@ -17,6 +17,7 @@ type SlideStageProps = {
   mode?: 'edit' | 'export'
   showGrid?: boolean
   guides?: { x: number | null; y: number | null }
+  imageSources?: Record<string, string>
   onStage?: (stage: Konva.Stage | null) => void
   onReady?: () => void
   onSelect?: (ids: string[]) => void
@@ -24,26 +25,36 @@ type SlideStageProps = {
   onZoomPan?: (zoom: number, pan: { x: number; y: number }) => void
 }
 
-const useHtmlImage = (assetId: string | null) => {
+const useHtmlImage = (assetId: string | null, directSrc?: string) => {
   const [image, setImage] = useState<HTMLImageElement | null>(null)
   useEffect(() => {
-    if (!assetId) return
+    if (!assetId && !directSrc) return
     let cancelled = false
     let url = ''
-    void getAsset(assetId).then((asset) => {
-      if (!asset || cancelled) return
-      url = URL.createObjectURL(asset.blob)
+    const apply = (src: string, revoke: boolean) => {
       const element = new window.Image()
       element.onload = () => {
         if (!cancelled) setImage(element)
       }
-      element.src = url
+      element.src = src
+      if (revoke) url = src
+    }
+    if (directSrc) {
+      apply(directSrc, false)
+      return () => {
+        cancelled = true
+      }
+    }
+    if (!assetId) return
+    void getAsset(assetId).then((asset) => {
+      if (!asset || cancelled) return
+      apply(URL.createObjectURL(asset.blob), true)
     })
     return () => {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [assetId])
+  }, [assetId, directSrc])
   return image
 }
 
@@ -53,8 +64,16 @@ type NodeEvents = {
   onTransformEnd: (event: Konva.KonvaEventObject<Event>) => void
 }
 
-const SceneImage = ({ object, events }: { object: ImageObject; events?: NodeEvents }) => {
-  const image = useHtmlImage(object.assetId)
+const SceneImage = ({
+  object,
+  events,
+  directSrc,
+}: {
+  object: ImageObject
+  events?: NodeEvents
+  directSrc?: string
+}) => {
+  const image = useHtmlImage(object.assetId, directSrc)
   const ref = useRef<Konva.Image>(null)
   useEffect(() => {
     const node = ref.current
@@ -158,6 +177,7 @@ export const SlideStage = ({
   mode = 'edit',
   showGrid = false,
   guides,
+  imageSources,
   onStage,
   onReady,
   onSelect,
@@ -290,7 +310,9 @@ export const SlideStage = ({
             onTransformEnd: (event: Konva.KonvaEventObject<Event>) => onChange?.(readNode(object, event.target), true),
           }
           if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} />
-          if (object.type === 'image') return <SceneImage key={object.id} object={object} events={common} />
+          if (object.type === 'image') {
+            return <SceneImage key={object.id} object={object} events={common} directSrc={imageSources?.[object.assetId]} />
+          }
           if (object.type === 'shape' && object.shape === 'ellipse') {
             return (
               <Ellipse

@@ -37,7 +37,7 @@ export const HomePage = () => {
           <p className="font-mono text-[11px] tracking-[0.18em] text-signal">CAROUSEL STUDIO</p>
           <h2 className="mt-3 font-display text-4xl leading-none">Слайды с характером</h2>
           <p className="mt-4 max-w-md text-sm">
-            Текст режется на слайды, шаблон раскладывает композицию, дальше правите каждый объект.
+            Тема и фото сразу становятся несколькими готовыми каруселями. Дальше правите текст и композицию.
           </p>
           <div className="mt-6 flex gap-3">
             {TEMPLATES.slice(0, 3).map((template, index) => (

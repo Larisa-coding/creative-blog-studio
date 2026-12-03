@@ -109,6 +109,15 @@ export type SourceSlide = {
   blocks: SourceBlock[]
 }
 
+export type CarouselPalette = {
+  bg: string
+  ink: string
+  accent: string
+  muted: string
+  paper: string
+  alt: string
+}
+
 export type CarouselDocument = {
   version: 1
   formatId: string
@@ -118,6 +127,8 @@ export type CarouselDocument = {
   sourceRaw: string
   sourceSlides: SourceSlide[]
   slides: Slide[]
+  coverPhoto?: boolean
+  palette?: CarouselPalette | null
 }
 
 export const emptyFilters = (): ImageFilters => ({

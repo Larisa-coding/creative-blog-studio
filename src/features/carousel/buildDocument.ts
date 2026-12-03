@@ -1,8 +1,29 @@
 import { templateById } from '@/features/carousel/catalog'
-import { composeTemplate } from '@/features/carousel/recipe'
+import { composeTemplate, type Palette, type RecipeNode, type Template } from '@/features/carousel/recipe'
 import { charBudget, packBlocks, parseSource, slideCopy } from '@/features/carousel/splitText'
-import type { CarouselDocument, SourceSlide } from '@/types/scene'
+import type { CarouselDocument, Slide, SourceSlide } from '@/types/scene'
 import { id } from '@/utils/helpers'
+
+const withPhotoCover = (template: Template): Template => {
+  if (template.cover.nodes.some((node) => node.k === 'image')) return template
+  const nodes: RecipeNode[] = [
+    { k: 'image', box: [0.06, 0.05, 0.88, 0.48], frame: '$ink' },
+    { k: 'text', role: 'kicker', box: [0.06, 0.56, 0.6, 0.04], face: 'mono', size: 0.02, color: '$accent', track: 3 },
+    { k: 'text', role: 'title', box: [0.06, 0.62, 0.88, 0.16], face: 'display', size: 0.052, color: '$ink', line: 0.96 },
+    { k: 'text', role: 'body', box: [0.06, 0.8, 0.88, 0.14], face: 'body', size: 0.024, color: '$ink' },
+  ]
+  return { ...template, cover: { ...template.cover, nodes } }
+}
+
+const imageIdsFromSlides = (slides: Slide[] | undefined): string[] => {
+  const ids: string[] = []
+  for (const slide of slides ?? []) {
+    for (const object of slide.objects) {
+      if (object.type === 'image' && !ids.includes(object.assetId)) ids.push(object.assetId)
+    }
+  }
+  return ids
+}
 
 export const buildDocument = (input: {
   formatId: string
@@ -34,12 +55,19 @@ export const materialize = (input: {
   sourceRaw: string
   sourceSlides: SourceSlide[]
   imageAssetIds?: string[]
+  slides?: Slide[]
+  coverPhoto?: boolean
+  palette?: Palette | null
 }): CarouselDocument => {
-  const template = templateById(input.templateId)
+  const imageAssetIds = input.imageAssetIds?.length ? input.imageAssetIds : imageIdsFromSlides(input.slides)
+  let template = templateById(input.templateId)
+  if (input.palette) template = { ...template, palette: input.palette }
+  if (input.coverPhoto && imageAssetIds.length) template = withPhotoCover(template)
   const total = input.sourceSlides.length
   const slides = input.sourceSlides.map((source, index) => {
     const copy = slideCopy(source)
     const role = index === 0 ? 'cover' : index === total - 1 && total > 1 ? 'end' : 'inner'
+    const imageAssetId = imageAssetIds.length ? (imageAssetIds[index] ?? imageAssetIds[index % imageAssetIds.length] ?? null) : null
     return composeTemplate(template, {
       role,
       kicker: copy.kicker,
@@ -50,7 +78,7 @@ export const materialize = (input: {
       total,
       width: input.width,
       height: input.height,
-      imageAssetId: input.imageAssetIds?.[index] ?? null,
+      imageAssetId,
     })
   })
   return {
@@ -62,6 +90,8 @@ export const materialize = (input: {
     sourceRaw: input.sourceRaw,
     sourceSlides: input.sourceSlides,
     slides,
+    coverPhoto: Boolean(input.coverPhoto && imageAssetIds.length),
+    palette: input.palette ?? null,
   }
 }
 

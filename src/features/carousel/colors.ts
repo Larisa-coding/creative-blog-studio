@@ -1,4 +1,5 @@
 import { converter, formatHex } from 'culori'
+import type { Palette } from '@/features/carousel/recipe'
 
 const toRgb = converter('rgb')
 
@@ -43,9 +44,40 @@ export const extractPalette = (image: CanvasImageSource, width: number, height: 
     })
 }
 
-export const contrastText = (hex: string): string => {
+export const luminance = (hex: string): number => {
   const rgb = toRgb(hex)
-  if (!rgb || rgb.r === undefined || rgb.g === undefined || rgb.b === undefined) return '#141311'
-  const luminance = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b
-  return luminance > 0.62 ? '#141311' : '#f3eee6'
+  if (!rgb || rgb.r === undefined || rgb.g === undefined || rgb.b === undefined) return 0
+  return 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b
+}
+
+const toHsl = converter('hsl')
+
+export const saturation = (hex: string): number => {
+  const hsl = toHsl(hex)
+  if (!hsl || !('s' in hsl) || hsl.s === undefined) return 0
+  return hsl.s
+}
+
+export const contrastText = (hex: string): string => (luminance(hex) > 0.62 ? '#141311' : '#f3eee6')
+
+export const tintPalette = (base: Palette, swatches: Swatch[]): Palette => {
+  if (swatches.length < 2) return base
+  const scored = swatches.map((swatch) => ({
+    hex: swatch.hex,
+    sat: saturation(swatch.hex),
+    lum: luminance(swatch.hex),
+  }))
+  const accent = [...scored].sort((a, b) => b.sat - a.sat)[0]
+  const dark = [...scored].sort((a, b) => a.lum - b.lum)[0]
+  const light = [...scored].sort((a, b) => b.lum - a.lum)[0]
+  if (!accent || !dark || !light) return base
+  const bg = dark.lum < 0.4 ? dark.hex : light.lum > 0.72 ? light.hex : base.bg
+  return {
+    bg,
+    ink: contrastText(bg),
+    accent: accent.sat > 0.15 ? accent.hex : base.accent,
+    muted: base.muted,
+    paper: light.hex === bg ? base.paper : light.hex,
+    alt: dark.hex === bg ? base.alt : dark.hex,
+  }
 }

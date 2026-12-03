@@ -1,41 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { toast } from 'sonner'
-import { TEMPLATES, templateById } from '@/features/carousel/catalog'
+import { TEMPLATES } from '@/features/carousel/catalog'
 import { buildDocument } from '@/features/carousel/buildDocument'
+import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
+import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
+import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { createProject, putAsset } from '@/database/projects'
-import { Button, TextArea } from '@/components/ui'
+import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { isImageKind, sniffBytes } from '@/utils/sniff'
 import { id } from '@/utils/helpers'
+import type { CarouselDocument } from '@/types/scene'
 
-const STARTER = `# Заголовок слайда
+type Prepared = { assetId: string; file: File }
 
-Короткий подзаголовок можно написать второй строкой через ##.
-
-## Что внутри
-
-Абзац остаётся целым, пока хватает места. Длинный текст режется по предложениям.
-
-- Первый пункт
-- Второй пункт
-
-> Цитата держится отдельным блоком.
-
----`
+const modes = [
+  ['text', 'Из темы'],
+  ['image', 'Из фото'],
+  ['images', 'Из нескольких'],
+  ['blank', 'Пустой'],
+  ['template', 'Свой текст'],
+] as const
 
 export const CarouselWizardPage = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [step, setStep] = useState(0)
-  const [mode, setMode] = useState<'text' | 'image' | 'images' | 'blank' | 'template'>('text')
-  const [raw, setRaw] = useState(STARTER)
+  const [mode, setMode] = useState<(typeof modes)[number][0]>('text')
+  const [topic, setTopic] = useState('')
+  const [keywords, setKeywords] = useState('')
+  const [raw, setRaw] = useState('')
   const [formatId, setFormatId] = useState(FORMATS[0]!.id)
-  const [custom, setCustom] = useState({ width: 1080, height: 1350 })
-  const [templateId, setTemplateId] = useState(params.get('template') || TEMPLATES[0]!.id)
   const [files, setFiles] = useState<File[]>([])
+  const [prepared, setPrepared] = useState<Prepared[]>([])
+  const [swatches, setSwatches] = useState<Swatch[]>([])
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
   const entitlements = entitlementsFor('free')
   const dropzone = useDropzone({
     accept: { 'image/*': [] },
@@ -44,49 +47,96 @@ export const CarouselWizardPage = () => {
   })
 
   useEffect(() => {
-    const requested = params.get('template')
-    if (requested) {
-      setTemplateId(requested)
-      setMode('template')
-    }
+    if (params.get('template')) setMode('template')
   }, [params])
 
-  const format = FORMATS.find((item) => item.id === formatId) ?? FORMATS[0]!
-  const size = formatId === 'custom' ? custom : { width: format.width, height: format.height }
+  useEffect(() => {
+    return () => {
+      for (const url of Object.values(urls)) URL.revokeObjectURL(url)
+    }
+  }, [urls])
 
-  const create = async () => {
-    if (!canUseTemplate(templateId, entitlements)) {
-      toast.error('Этот шаблон отмечен как PRO. Оплата ещё не подключена, доступен бесплатный набор.')
+  const format = FORMATS.find((item) => item.id === formatId) ?? FORMATS[0]!
+  const size = { width: format.width, height: format.height }
+  const width = Math.min(2160, Math.max(320, size.width))
+  const height = Math.min(2160, Math.max(320, size.height))
+  const wantsPhoto = mode === 'image' || mode === 'images'
+
+  const proposals = useMemo(() => {
+    if (step !== 2 || mode === 'blank') return []
+    return proposeCarousels({
+      topic,
+      keywords,
+      ownText: mode === 'template' ? raw : '',
+      formatId,
+      width,
+      height,
+      imageAssetIds: prepared.map((item) => item.assetId),
+      swatches,
+      allow: (templateId) => canUseTemplate(templateId, entitlements),
+    })
+  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements])
+
+  const prepare = async () => {
+    if (wantsPhoto && !files.length) {
+      toast.error('Сначала добавьте фото')
       return
     }
-    const imageIds: string[] = []
-    const prepared: { assetId: string; file: File }[] = []
-    for (const file of files) {
-      const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
-      if (!isImageKind(sniffBytes(bytes))) {
-        toast.error(`${file.name} не похож на изображение`)
-        return
-      }
-      try {
-        await createImageBitmap(file)
-      } catch {
-        toast.error(`${file.name} не декодируется`)
-        return
-      }
-      const assetId = id()
-      imageIds.push(assetId)
-      prepared.push({ assetId, file })
+    if (mode !== 'blank' && mode !== 'template' && !topic.trim() && !keywords.trim()) {
+      toast.error('Напишите тему или несколько слов')
+      return
     }
-    const text = mode === 'blank' ? '# Новый слайд' : raw
+    if (mode === 'template' && !raw.trim()) {
+      toast.error('Вставьте свой текст или вернитесь к режиму «Из темы»')
+      return
+    }
+    setBusy(true)
+    try {
+      const next: Prepared[] = []
+      const nextUrls: Record<string, string> = {}
+      let nextSwatches: Swatch[] = []
+      for (const [index, file] of files.entries()) {
+        const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+        if (!isImageKind(sniffBytes(bytes))) {
+          toast.error(`${file.name} не похож на изображение`)
+          return
+        }
+        const bitmap = await createImageBitmap(file)
+        if (index === 0) nextSwatches = extractPalette(bitmap, bitmap.width, bitmap.height)
+        bitmap.close()
+        const assetId = id()
+        next.push({ assetId, file })
+        nextUrls[assetId] = URL.createObjectURL(file)
+      }
+      setPrepared(next)
+      setSwatches(nextSwatches)
+      setUrls(nextUrls)
+      setStep(2)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Не удалось прочитать фото')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const openBlank = async () => {
     const document = buildDocument({
       formatId,
-      width: Math.min(2160, Math.max(320, size.width)),
-      height: Math.min(2160, Math.max(320, size.height)),
-      templateId: templateById(templateId).id,
-      raw: text,
-      imageAssetIds: imageIds,
+      width,
+      height,
+      templateId: TEMPLATES[0]!.id,
+      raw: '# Новый слайд\n\nДобавьте текст.',
     })
     const record = await createProject({ name: 'Карусель', kind: 'carousel', document })
+    navigate(`/carousel/${record.id}`)
+  }
+
+  const openProposal = async (proposal: CarouselProposal) => {
+    const record = await createProject({
+      name: topic.trim() || 'Карусель',
+      kind: 'carousel',
+      document: proposal.document,
+    })
     for (const item of prepared) {
       await putAsset({
         id: item.assetId,
@@ -100,18 +150,10 @@ export const CarouselWizardPage = () => {
     navigate(`/carousel/${record.id}`)
   }
 
-  const modes = [
-    ['text', 'Из текста'],
-    ['image', 'Из изображения'],
-    ['images', 'Из нескольких'],
-    ['blank', 'Пустой'],
-    ['template', 'Из шаблона'],
-  ] as const
-
   return (
     <div className="px-4 py-8 md:px-8">
       <p className="font-mono text-[11px] tracking-[0.18em] text-acid">МАСТЕР / 0{step + 1}</p>
-      <h1 className="font-display text-4xl">Новая карусель</h1>
+      <h1 className="font-display text-4xl">{step === 2 ? 'Готовые варианты' : 'Новая карусель'}</h1>
       {step === 0 && (
         <div className="mt-6 grid gap-3 md:grid-cols-5">
           {modes.map(([value, label]) => (
@@ -126,56 +168,76 @@ export const CarouselWizardPage = () => {
           ))}
         </div>
       )}
-      {step === 1 && (mode === 'text' || mode === 'template' || mode === 'blank') && (
-        <div className="mt-6">
-          <TextArea value={raw} onChange={(event) => setRaw(event.target.value)} rows={14} aria-label="Исходный текст" />
-          <p className="mt-2 text-xs text-muted"># заголовок, ## подзаголовок, - список, &gt; цитата, --- разрыв слайда, **акцент**.</p>
-        </div>
-      )}
-      {step === 1 && (mode === 'image' || mode === 'images') && (
-        <div {...dropzone.getRootProps()} className="mt-6 border border-dashed border-line p-8" role="button" tabIndex={0} aria-label="Загрузить изображения">
-          <input {...dropzone.getInputProps()} />
-          <p>Перетащите {mode === 'image' ? 'фото' : 'несколько фото'} или нажмите для выбора.</p>
-          <ul className="mt-3 text-sm text-muted">
-            {files.map((file) => (
-              <li key={file.name}>{file.name}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {step === 2 && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[240px_1fr]">
-          <div className="space-y-2">
-            {FORMATS.map((item) => (
-              <button key={item.id} type="button" className={`block w-full border px-3 py-2 text-left ${formatId === item.id ? 'border-acid' : 'border-line'}`} onClick={() => setFormatId(item.id)}>
-                {item.label}
-                <span className="block text-xs text-muted">{item.hint}</span>
-              </button>
-            ))}
-            {formatId === 'custom' && (
-              <div className="flex gap-2">
-                <input className="w-24 border border-line bg-ink px-2 py-1" type="number" value={custom.width} aria-label="Ширина" onChange={(event) => setCustom({ ...custom, width: Number(event.target.value) })} />
-                <input className="w-24 border border-line bg-ink px-2 py-1" type="number" value={custom.height} aria-label="Высота" onChange={(event) => setCustom({ ...custom, height: Number(event.target.value) })} />
+      {step === 1 && mode !== 'blank' && (
+        <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_1fr]">
+          <div className="space-y-3">
+            {mode !== 'template' && (
+              <>
+                <label className="block space-y-1">
+                  <FieldLabel>Тема</FieldLabel>
+                  <TextInput value={topic} aria-label="Тема" placeholder="Например, утренний кофе" onChange={(event) => setTopic(event.target.value)} />
+                </label>
+                <label className="block space-y-1">
+                  <FieldLabel>Слова</FieldLabel>
+                  <TextInput
+                    value={keywords}
+                    aria-label="Ключевые слова"
+                    placeholder="зерно, пауза, чашка"
+                    onChange={(event) => setKeywords(event.target.value)}
+                  />
+                </label>
+                <p className="text-xs text-muted">
+                  Текст пишется здесь, на устройстве, по теме и словам. Фото и тема никуда не отправляются. Облачная модель не подключена.
+                </p>
+              </>
+            )}
+            {mode === 'template' && (
+              <div>
+                <TextArea value={raw} onChange={(event) => setRaw(event.target.value)} rows={14} aria-label="Исходный текст" />
+                <p className="mt-2 text-xs text-muted"># заголовок, ## подзаголовок, - список, &gt; цитата, --- разрыв слайда.</p>
               </div>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {TEMPLATES.map((template) => {
-              const locked = !canUseTemplate(template.id, entitlements)
-              return (
-                <button
-                  key={template.id}
-                  type="button"
-                  className={`border p-3 text-left ${templateId === template.id ? 'border-acid' : 'border-transparent'}`}
-                  style={{ background: template.palette.bg, color: template.palette.ink }}
-                  onClick={() => setTemplateId(template.id)}
-                >
-                  <span className="block h-2 w-6" style={{ background: template.palette.accent }} />
-                  <span className="mt-4 block font-display text-sm">{template.name}</span>
-                  {locked && <span className="text-[10px]">PRO</span>}
-                </button>
-              )
-            })}
+          {wantsPhoto && (
+            <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8" role="button" tabIndex={0} aria-label="Загрузить изображения">
+              <input {...dropzone.getInputProps()} />
+              <p>Перетащите {mode === 'image' ? 'фото' : 'несколько фото'} или нажмите для выбора.</p>
+              <ul className="mt-3 text-sm text-muted">
+                {files.map((file) => (
+                  <li key={file.name}>{file.name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      {step === 1 && mode === 'blank' && <p className="mt-6 max-w-lg text-sm text-muted">Пустой холст без текста и фото. Автосборку можно запустить из других режимов.</p>}
+      {step === 2 && mode !== 'blank' && (
+        <div className="mt-6 space-y-4">
+          <p className="text-sm text-muted">По теме «{topic.trim() || 'ваш материал'}». Выберите лист и правьте его.</p>
+          <div className="flex gap-2 overflow-x-auto">
+            {FORMATS.filter((item) => item.id !== 'custom').map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`shrink-0 border px-3 py-2 text-left text-sm ${formatId === item.id ? 'border-acid' : 'border-line'}`}
+                onClick={() => setFormatId(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {proposals.map((proposal) => (
+              <article key={proposal.id} className="border border-line bg-graphite p-3">
+                <ProposalPreview document={proposal.document} imageSources={urls} />
+                <p className="mt-3 font-display text-lg">{proposal.name}</p>
+                <p className="text-xs text-muted">{proposal.note}</p>
+                <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось открыть'))}>
+                  Править эту
+                </Button>
+              </article>
+            ))}
           </div>
         </div>
       )}
@@ -185,19 +247,38 @@ export const CarouselWizardPage = () => {
             Назад
           </Button>
         )}
-        {step < 2 && (
-          <Button onClick={() => setStep((value) => value + 1)}>Дальше</Button>
+        {step === 0 && <Button onClick={() => setStep(1)}>Дальше</Button>}
+        {step === 1 && mode === 'blank' && (
+          <Button onClick={() => void openBlank().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось создать'))}>
+            Пустой холст
+          </Button>
         )}
-        {step === 2 && (
-          <Button
-            onClick={() => {
-              void create().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось создать'))
-            }}
-          >
-            Открыть редактор
+        {step === 1 && mode !== 'blank' && (
+          <Button disabled={busy} onClick={() => void prepare()}>
+            {busy ? 'Собираем…' : 'Собрать варианты'}
           </Button>
         )}
       </div>
+    </div>
+  )
+}
+
+const ProposalPreview = ({ document, imageSources }: { document: CarouselDocument; imageSources: Record<string, string> }) => {
+  const slide = document.slides[0]
+  if (!slide) return null
+  const zoom = 200 / document.width
+  return (
+    <div className="overflow-hidden border border-line bg-ink" style={{ height: document.height * zoom }}>
+      <SlideStage
+        slide={slide}
+        width={document.width}
+        height={document.height}
+        zoom={zoom}
+        pan={{ x: 0, y: 0 }}
+        selectedIds={[]}
+        mode="export"
+        imageSources={imageSources}
+      />
     </div>
   )
 }

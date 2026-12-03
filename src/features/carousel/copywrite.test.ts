@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { proposeCarousels } from '@/features/carousel/variants'
+import { COPY_ANGLES, writeCarousel } from '@/features/carousel/copywrite'
+import { parseSource } from '@/features/carousel/splitText'
+
+describe('local carousel copy', () => {
+  it('writes the topic and keywords into several slides', () => {
+    const raw = writeCarousel('утренний кофе', 'зерно, пауза, чашка', 'hook')
+    expect(raw.toLocaleLowerCase('ru-RU')).toContain('кофе')
+    expect(raw).toContain('зерно')
+    expect(raw).toContain('пауза')
+    expect(raw.split('---').length).toBeGreaterThanOrEqual(4)
+    const blocks = parseSource(raw)
+    expect(blocks.some((block) => block.kind === 'heading')).toBe(true)
+  })
+
+  it('changes the opening when the angle changes', () => {
+    const openings = COPY_ANGLES.map((angle) => writeCarousel('витрина', 'свет, цена', angle).split('\n')[0])
+    expect(new Set(openings).size).toBe(COPY_ANGLES.length)
+  })
+
+  it('builds four ready carousels and puts the photo on the cover', () => {
+    const proposals = proposeCarousels({
+      topic: 'витрина',
+      keywords: 'свет, цена, полка',
+      ownText: '',
+      formatId: 'ig-portrait',
+      width: 1080,
+      height: 1350,
+      imageAssetIds: ['photo-1'],
+      swatches: [
+        { hex: '#1c1916', share: 0.5 },
+        { hex: '#e4c89a', share: 0.3 },
+      ],
+      allow: () => true,
+    })
+    expect(proposals).toHaveLength(4)
+    const cover = proposals[0]?.document.slides[0]
+    expect(cover?.objects.some((object) => object.type === 'image' && object.assetId === 'photo-1')).toBe(true)
+    expect(proposals[0]?.document.slides.length).toBeGreaterThan(1)
+    expect(proposals.map((proposal) => proposal.templateId)).toContain('fashion-crop')
+  })
+})
