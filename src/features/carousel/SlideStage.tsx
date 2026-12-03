@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Konva from 'konva'
-import { Ellipse, Image as KonvaImage, Layer, Line, Path, Rect, Stage, Text, Transformer } from 'react-konva'
+import {
+  Ellipse,
+  Image as KonvaImage,
+  Layer,
+  Line,
+  Path,
+  Rect,
+  Stage,
+  Text,
+  Transformer,
+} from 'react-konva'
 import { getAsset } from '@/database/projects'
 import { STICKER_PATHS } from '@/features/carousel/stickers'
+import { coverCrop } from '@/features/carousel/fitImage'
 import { textureCanvas } from '@/features/carousel/textures'
 import { ensureFonts } from '@/services/fonts'
 import type { ImageObject, SceneObject, Slide, TextObject } from '@/types/scene'
@@ -25,20 +36,36 @@ type SlideStageProps = {
   onZoomPan?: (zoom: number, pan: { x: number; y: number }) => void
 }
 
+type ImageStatus = 'idle' | 'loading' | 'ready' | 'error'
+
 const useHtmlImage = (assetId: string | null, directSrc?: string) => {
   const [image, setImage] = useState<HTMLImageElement | null>(null)
+  const [status, setStatus] = useState<ImageStatus>('idle')
   useEffect(() => {
-    if (!assetId && !directSrc) return
+    if (!assetId && !directSrc) {
+      setImage(null)
+      setStatus('error')
+      return
+    }
     let cancelled = false
     let url = ''
     const apply = (src: string, revoke: boolean) => {
       const element = new window.Image()
       element.onload = () => {
-        if (!cancelled) setImage(element)
+        if (cancelled) return
+        setImage(element)
+        setStatus('ready')
+      }
+      element.onerror = () => {
+        if (cancelled) return
+        setImage(null)
+        setStatus('error')
       }
       element.src = src
       if (revoke) url = src
     }
+    setImage(null)
+    setStatus('loading')
     if (directSrc) {
       apply(directSrc, false)
       return () => {
@@ -46,16 +73,28 @@ const useHtmlImage = (assetId: string | null, directSrc?: string) => {
       }
     }
     if (!assetId) return
-    void getAsset(assetId).then((asset) => {
-      if (!asset || cancelled) return
-      apply(URL.createObjectURL(asset.blob), true)
-    })
+    void getAsset(assetId)
+      .then((asset) => {
+        if (cancelled) return
+        if (!asset) {
+          setImage(null)
+          setStatus('error')
+          return
+        }
+        apply(URL.createObjectURL(asset.blob), true)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setImage(null)
+          setStatus('error')
+        }
+      })
     return () => {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
   }, [assetId, directSrc])
-  return image
+  return { image, status }
 }
 
 type NodeEvents = {
@@ -68,13 +107,18 @@ const SceneImage = ({
   object,
   events,
   directSrc,
+  onSettle,
 }: {
   object: ImageObject
   events?: NodeEvents
   directSrc?: string
+  onSettle?: (objectId: string) => void
 }) => {
-  const image = useHtmlImage(object.assetId, directSrc)
+  const { image, status } = useHtmlImage(object.assetId, directSrc)
   const ref = useRef<Konva.Image>(null)
+  useEffect(() => {
+    if (status === 'ready' || status === 'error') onSettle?.(object.id)
+  }, [object.id, onSettle, status])
   useEffect(() => {
     const node = ref.current
     if (!node || !image) return
@@ -89,6 +133,12 @@ const SceneImage = ({
     node.getLayer()?.batchDraw()
   }, [image, object.filters])
   if (!image) return null
+  const crop = coverCrop(
+    image.naturalWidth || image.width,
+    image.naturalHeight || image.height,
+    object.width,
+    object.height,
+  )
   const filters = [
     object.filters.blur ? Konva.Filters.Blur : null,
     object.filters.brightness ? Konva.Filters.Brighten : null,
@@ -106,9 +156,12 @@ const SceneImage = ({
       y={object.y}
       width={object.width}
       height={object.height}
+      crop={crop ?? undefined}
       rotation={object.rotation}
       opacity={object.opacity}
-      cornerRadius={object.mask === 'circle' ? Math.min(object.width, object.height) / 2 : object.cornerRadius}
+      cornerRadius={
+        object.mask === 'circle' ? Math.min(object.width, object.height) / 2 : object.cornerRadius
+      }
       shadowColor={object.shadowColor}
       shadowBlur={object.shadowBlur}
       stroke={object.frameColor}
@@ -186,22 +239,52 @@ export const SlideStage = ({
 }: SlideStageProps) => {
   const transformer = useRef<Konva.Transformer>(null)
   const stageRef = useRef<Konva.Stage>(null)
+  const [fontsReady, setFontsReady] = useState(false)
+  const [settledImages, setSettledImages] = useState<ReadonlySet<string>>(new Set())
   const texture = useMemo(() => textureCanvas(slide.background.texture), [slide.background.texture])
+  const markImage = (objectId: string) => {
+    setSettledImages((current) => {
+      if (current.has(objectId)) return current
+      const next = new Set(current)
+      next.add(objectId)
+      return next
+    })
+  }
   const points = slide.background.gradient
     ? gradientPoints(slide.background.gradient.angle, width, height)
     : null
 
   useEffect(() => {
-    const families = slide.objects.flatMap((object) => (object.type === 'text' ? [object.fontFamily] : []))
+    const families = slide.objects.flatMap((object) =>
+      object.type === 'text' ? [object.fontFamily] : [],
+    )
     let cancelled = false
+    setFontsReady(false)
     void ensureFonts(families).then(() => {
-      if (!cancelled) onReady?.()
+      if (cancelled) return
+      setFontsReady(true)
       stageRef.current?.batchDraw()
     })
     return () => {
       cancelled = true
     }
-  }, [slide, onReady])
+  }, [slide])
+
+  useEffect(() => {
+    if (!onReady || !fontsReady) return
+    const required = slide.objects
+      .filter((object) => object.visible && object.type === 'image')
+      .map((object) => object.id)
+    if (!required.every((objectId) => settledImages.has(objectId))) return
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => onReady())
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      if (second) cancelAnimationFrame(second)
+    }
+  }, [fontsReady, onReady, settledImages, slide])
 
   useEffect(() => {
     const node = transformer.current
@@ -266,7 +349,9 @@ export const SlideStage = ({
           fillLinearGradientStartPoint={points?.start}
           fillLinearGradientEndPoint={points?.end}
           fillLinearGradientColorStops={
-            slide.background.gradient ? [0, slide.background.gradient.from, 1, slide.background.gradient.to] : undefined
+            slide.background.gradient
+              ? [0, slide.background.gradient.from, 1, slide.background.gradient.to]
+              : undefined
           }
           listening={false}
         />
@@ -301,17 +386,32 @@ export const SlideStage = ({
               const multi = event.evt.shiftKey
               if (!onSelect) return
               if (multi) {
-                onSelect(selectedIds.includes(object.id) ? selectedIds.filter((item) => item !== object.id) : [...selectedIds, object.id])
+                onSelect(
+                  selectedIds.includes(object.id)
+                    ? selectedIds.filter((item) => item !== object.id)
+                    : [...selectedIds, object.id],
+                )
               } else {
                 onSelect([object.id])
               }
             },
-            onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => onChange?.(readNode(object, event.target), true),
-            onTransformEnd: (event: Konva.KonvaEventObject<Event>) => onChange?.(readNode(object, event.target), true),
+            onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) =>
+              onChange?.(readNode(object, event.target), true),
+            onTransformEnd: (event: Konva.KonvaEventObject<Event>) =>
+              onChange?.(readNode(object, event.target), true),
           }
-          if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} />
+          if (object.type === 'text')
+            return <TextNode key={object.id} object={object} events={common} />
           if (object.type === 'image') {
-            return <SceneImage key={object.id} object={object} events={common} directSrc={imageSources?.[object.assetId]} />
+            return (
+              <SceneImage
+                key={object.id}
+                object={object}
+                events={common}
+                directSrc={imageSources?.[object.assetId]}
+                onSettle={markImage}
+              />
+            )
           }
           if (object.type === 'shape' && object.shape === 'ellipse') {
             return (
@@ -420,17 +520,29 @@ export const SlideStage = ({
             />
           ))}
         {guides?.x !== null && guides?.x !== undefined && (
-          <Line points={[guides.x, 0, guides.x, height]} stroke="#d6ff3c" strokeWidth={1} listening={false} />
+          <Line
+            points={[guides.x, 0, guides.x, height]}
+            stroke="#d6ff3c"
+            strokeWidth={1}
+            listening={false}
+          />
         )}
         {guides?.y !== null && guides?.y !== undefined && (
-          <Line points={[0, guides.y, width, guides.y]} stroke="#d6ff3c" strokeWidth={1} listening={false} />
+          <Line
+            points={[0, guides.y, width, guides.y]}
+            stroke="#d6ff3c"
+            strokeWidth={1}
+            listening={false}
+          />
         )}
         {mode === 'edit' && (
           <Transformer
             ref={transformer}
             rotateEnabled
             ignoreStroke
-            boundBoxFunc={(oldBox, newBox) => (newBox.width < 8 || newBox.height < 8 ? oldBox : newBox)}
+            boundBoxFunc={(oldBox, newBox) =>
+              newBox.width < 8 || newBox.height < 8 ? oldBox : newBox
+            }
           />
         )}
       </Layer>
