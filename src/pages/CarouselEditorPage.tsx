@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { createProject, getProject, putAsset, renameProject, saveProject } from '@/database/projects'
@@ -17,6 +17,7 @@ import {
   orderObjects,
   patchSlide,
   removeObjects,
+  replaceImageAsset,
   replaceObject,
 } from '@/features/carousel/editorActions'
 import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effects'
@@ -45,6 +46,9 @@ export const CarouselEditorPage = () => {
   const [future, setFuture] = useState<CarouselDocument[]>([])
   const [slideIndex, setSlideIndex] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
+  const galleryPick = useRef<HTMLInputElement>(null)
+  const replaceTarget = useRef<string | null>(null)
+  const galleryOpened = useRef(0)
   const [zoom, setZoom] = useState(0.35)
   const [pan, setPan] = useState({ x: 24, y: 24 })
   const [grid, setGrid] = useState(false)
@@ -143,6 +147,55 @@ export const CarouselEditorPage = () => {
   const add = (object: SceneObject) => {
     commit(patchSlide(doc, slideIndex, (current) => ({ ...current, objects: [...current.objects, object] })))
     setSelected([object.id])
+  }
+
+  const replacePhoto = (file: File, objectId: string) => {
+    if (!doc) return
+    void (async () => {
+      const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+      const sniffed = sniffBytes(bytes)
+      const video = isVideoKind(sniffed) || file.type.startsWith('video/')
+      if (!video && !isImageKind(sniffed)) {
+        toast.error('Файл не похож на изображение')
+        return
+      }
+      if (video) {
+        try {
+          await assertCarouselVideo(file)
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : 'Видео не подошло')
+          return
+        }
+      }
+      const assetId = id()
+      await putAsset({
+        id: assetId,
+        projectId,
+        kind: video ? 'video' : 'image',
+        name: file.name,
+        mime: file.type || (video ? 'video/mp4' : 'image/png'),
+        blob: file,
+      })
+      commit(replaceImageAsset(doc, objectId, assetId))
+      setSelected([objectId])
+      toast(video ? 'Видео в кадре заменено' : 'Фото заменено')
+    })()
+  }
+
+  const openGallery = (objectId: string) => {
+    const now = Date.now()
+    if (now - galleryOpened.current < 500) return
+    galleryOpened.current = now
+    replaceTarget.current = objectId
+    galleryPick.current?.click()
+  }
+
+  const handleGallery = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    const objectId = replaceTarget.current
+    if (!file || !objectId) return
+    replacePhoto(file, objectId)
   }
 
   const addPhoto = (file: File) => {
@@ -278,6 +331,9 @@ export const CarouselEditorPage = () => {
   }
 
   const activeText = selectedObjects.find((object): object is TextObject => object.type === 'text')
+  const photoOnSlide = slide?.objects.find((object) => object.type === 'image' && object.assetId)
+  const selectedPhoto = selectedObjects.find((object) => object.type === 'image')
+  const replacePhotoId = selectedPhoto?.id ?? photoOnSlide?.id
 
   return (
     <div className="grid min-h-[calc(100vh-57px)] lg:grid-cols-[240px_1fr_280px]">
@@ -350,6 +406,9 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" aria-expanded={picker === 'sticker'} onClick={() => setPicker((current) => (current === 'sticker' ? null : 'sticker'))}>Стикер</Button>
           <Button tone="ghost" onClick={() => add(createLine(doc))}>Линия</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
+          {replacePhotoId && (
+            <FilePick label="Заменить фото" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" tone="acid" onFiles={(files) => { const file = files[0]; if (file) replacePhoto(file, replacePhotoId) }} />
+          )}
           <FilePick label="Добавить видео" accept="video/mp4,video/webm,video/quicktime,video/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addClip(file) }} />
           {picker === 'shape' && (
             <div className="flex w-full flex-wrap gap-1" role="listbox" aria-label="Фигуры">
@@ -371,6 +430,15 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
           <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
         </div>
+        <input
+          ref={galleryPick}
+          className="absolute h-px w-px opacity-0"
+          type="file"
+          accept="image/*,video/mp4,video/webm,video/quicktime,video/*"
+          aria-label="Заменить фото из галереи"
+          tabIndex={-1}
+          onChange={handleGallery}
+        />
         <div className="p-4" role="application" aria-label="Холст карусели">
           <SlideStage
             slide={slide}
@@ -381,6 +449,7 @@ export const CarouselEditorPage = () => {
             selectedIds={selected}
             showGrid={grid}
             onSelect={setSelected}
+            onReplaceImage={openGallery}
             onZoomPan={(nextZoom, nextPan) => {
               setZoom(nextZoom)
               setPan(nextPan)
@@ -396,6 +465,9 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
+          {replacePhotoId && (
+            <FilePick className="col-span-2" label="Заменить фото" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" tone="acid" onFiles={(files) => { const file = files[0]; if (file) replacePhoto(file, replacePhotoId) }} />
+          )}
           <FilePick label="Добавить видео" accept="video/mp4,video/webm,video/quicktime,video/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addClip(file) }} />
         </div>
       </section>
@@ -413,7 +485,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
           {galleryFiles && <Button className="col-span-2" onClick={saveToGallery}>Сохранить в галерею</Button>}
         </div>
-        <p className="mt-3 text-xs text-muted">Слайд с видео скачивается роликом без звука. Его можно выложить. JPG остаётся одним кадром.</p>
+        <p className="mt-3 text-xs text-muted">Нажмите на фото на слайде и выберите другое из галереи. Кадр сменится везде, где стоит это фото. Слайд с видео скачивается роликом без звука. JPG остаётся одним кадром.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button tone="ghost" onClick={() => updateSelected({ locked: !selectedObjects[0]?.locked })}>Замок</Button>
           <Button tone="ghost" onClick={() => { const result = duplicateObjects(doc, slideIndex, selected); commit(result.doc); setSelected(result.ids) }}>Дубль</Button>

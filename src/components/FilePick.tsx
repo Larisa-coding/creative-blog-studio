@@ -5,15 +5,17 @@ type FilePickProps = {
   accept: string
   multiple?: boolean
   tone?: 'acid' | 'ghost'
+  className?: string
   onFiles: (files: File[]) => void
 }
 
-export const FilePick = ({ label, accept, multiple = false, tone = 'acid', onFiles }: FilePickProps) => (
+export const FilePick = ({ label, accept, multiple = false, tone = 'acid', className, onFiles }: FilePickProps) => (
   <label
     className={cx(
       'relative inline-flex min-h-12 cursor-pointer items-center justify-center px-4 py-3 text-sm font-semibold',
       tone === 'acid' && 'bg-acid text-ink',
       tone === 'ghost' && 'text-paper ring-1 ring-line',
+      className,
     )}
   >
     {label}
