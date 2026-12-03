@@ -22,7 +22,7 @@ import { ensureFonts } from '@/services/fonts'
 import { BASIC_GRADES, canUseGrade, canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
 import type { EditSegment, ReelDocument, ReelSource, ThemeId } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
-import { formatBytes, formatClock, id, safeFileName, saveMediaFile } from '@/utils/helpers'
+import { asVideoFile, downloadBlob, formatBytes, formatClock, id, readSaveTarget, safeFileName, shareVideoFile } from '@/utils/helpers'
 import { Button } from '@/components/ui'
 
 const MAX_SOURCE_SECONDS = 6 * 60
@@ -34,6 +34,7 @@ export const ReelsEditorPage = () => {
   const [caps, setCaps] = useState<DeviceCapabilities | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [outputUrl, setOutputUrl] = useState<string | null>(null)
+  const [galleryFile, setGalleryFile] = useState<File | null>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [paste, setPaste] = useState('')
@@ -168,10 +169,14 @@ export const ReelsEditorPage = () => {
         toast.error(error instanceof ProbeError ? error.message : 'Файл не прочитан')
       }
     }
-    if (sources.length) setDoc({ ...doc, sources: [...doc.sources, ...sources] })
+    if (sources.length) {
+      setGalleryFile(null)
+      setDoc({ ...doc, sources: [...doc.sources, ...sources] })
+    }
   }
 
   const update = (recipe: (current: ReelDocument) => ReelDocument) => {
+    setGalleryFile(null)
     setDoc((current) => (current ? recipe(current) : current))
   }
 
@@ -335,6 +340,7 @@ export const ReelsEditorPage = () => {
       return
     }
     const controller = new AbortController()
+    setGalleryFile(null)
     job.start('Готовим экспорт', () => controller.abort())
     try {
       const mode = caps?.mode ?? 'compatibility'
@@ -386,8 +392,20 @@ export const ReelsEditorPage = () => {
       if (outputUrl) URL.revokeObjectURL(outputUrl)
       const url = URL.createObjectURL(result.blob)
       setOutputUrl(url)
-      const saved = await saveMediaFile(result.blob, safeFileName(name, result.extension), name)
-      if (saved === 'file') toast('Видео сохраняется на устройство')
+      const file = asVideoFile(result.blob, safeFileName(name, result.extension))
+      setGalleryFile(file)
+      if (readSaveTarget() === 'file') {
+        downloadBlob(file, file.name)
+        toast('Видео сохраняется на устройство')
+      } else if (file.type === 'video/webm') {
+        toast.error('Телефон собрал WebM. Галерея принимает MP4, ссылкой файл не открываю.')
+      } else {
+        const outcome = await shareVideoFile(file, name)
+        if (outcome === 'blocked') {
+          toast('Ролик готов. Нажмите «Сохранить в галерею» ещё раз и выберите «Сохранить видео».')
+        }
+        if (outcome === 'shared') toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+      }
       await putAsset({
         id: id(),
         projectId,
@@ -403,6 +421,16 @@ export const ReelsEditorPage = () => {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
       else job.fail(error instanceof Error ? error.message : 'Экспорт остановился')
     }
+  }
+
+  const handleSaveVideo = async () => {
+    if (galleryFile && readSaveTarget() === 'gallery' && galleryFile.type !== 'video/webm') {
+      const outcome = await shareVideoFile(galleryFile, name)
+      if (outcome === 'shared') toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+      if (outcome === 'blocked') toast.error('Меню сохранения не открылось. Нажмите кнопку ещё раз.')
+      return
+    }
+    await exportVideo()
   }
 
   const lines = useMemo(() => {
@@ -527,7 +555,7 @@ export const ReelsEditorPage = () => {
           ))}
         </div>
         {outputUrl && (
-          <video className="mt-4 w-full" src={outputUrl} controls />
+          <video className="mt-4 w-full" src={outputUrl} controls controlsList="nodownload" playsInline />
         )}
       </section>
       <aside className="space-y-3 text-sm">
@@ -640,7 +668,12 @@ export const ReelsEditorPage = () => {
           toast(`Склеено роликов: ${segments.length}. Порядок — сверху вниз.`)
         }}>Склеить ролики</Button>
         <Button onClick={() => void montage()}>Сделать красиво</Button>
-        <Button tone="paper" onClick={() => void exportVideo()}>Скачать видео</Button>
+        <Button tone={readSaveTarget() === 'gallery' ? 'signal' : 'paper'} onClick={() => void handleSaveVideo()}>
+          {readSaveTarget() === 'gallery' ? 'Сохранить в галерею' : 'Скачать видео'}
+        </Button>
+        {readSaveTarget() === 'gallery' && (
+          <p className="text-xs text-muted">Меню телефона: выберите «Сохранить видео». Ролик ляжет в галерею, не ссылкой.</p>
+        )}
         <ul className="max-h-64 space-y-2 overflow-auto">
           {doc.segments.map((segment, index) => (
             <li key={segment.id} className="border border-line p-2 text-xs">

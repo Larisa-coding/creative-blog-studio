@@ -312,7 +312,7 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
   const frames = Math.max(1, Math.ceil(duration * request.fps))
   request.onProgress(0.02, 'Проверяем кодеки')
 
-  const mp4 = new Mp4OutputFormat()
+  const mp4 = new Mp4OutputFormat({ fastStart: 'in-memory' })
   let format: Mp4OutputFormat | WebMOutputFormat = mp4
   let extension: 'mp4' | 'webm' = 'mp4'
   let videoCodec = await getFirstEncodableVideoCodec(mp4.getSupportedVideoCodecs(), {
