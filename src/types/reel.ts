@@ -129,6 +129,7 @@ export type ReelDocument = {
   hook: string
   endLine: string
   look: ReelLookId
+  retouch: number
 }
 
 export const defaultVoice = (): VoiceSettings => ({

@@ -162,6 +162,24 @@ export const buildEditSegments = (input: {
     })
 }
 
+export const stitchSources = (
+  sources: { id: string; trimStart: number; trimEnd: number }[],
+): EditSegment[] =>
+  sources
+    .filter((source) => source.trimEnd > source.trimStart)
+    .map((source) => ({
+      id: id(),
+      sourceId: source.id,
+      start: source.trimStart,
+      end: source.trimEnd,
+      text: '',
+      words: [],
+      kind: 'manual' as const,
+      status: 'keep' as const,
+      insert: null,
+      timing: 'energy' as const,
+    }))
+
 export const keptSegments = (segments: EditSegment[]): EditSegment[] =>
   segments.filter((segment) => segment.status === 'keep' && segment.end > segment.start)
 
