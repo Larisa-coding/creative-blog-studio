@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { toast } from 'sonner'
-import { TEMPLATES } from '@/features/carousel/catalog'
+import { TEMPLATES, templateById } from '@/features/carousel/catalog'
 import { buildDocument } from '@/features/carousel/buildDocument'
 import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
@@ -293,7 +293,8 @@ export const CarouselWizardPage = () => {
               <article key={proposal.id} className="border border-line bg-graphite p-3">
                 <ProposalPreview document={proposal.document} imageSources={urls} />
                 <p className="mt-3 font-display text-lg">{proposal.name}</p>
-                <p className="text-xs text-muted">{proposal.note}</p>
+                <p className="text-xs leading-snug text-paper-dim">{templateById(proposal.templateId).blurb}</p>
+                <p className="text-[11px] text-muted">{proposal.note}</p>
                 <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось открыть'))}>
                   Править эту
                 </Button>

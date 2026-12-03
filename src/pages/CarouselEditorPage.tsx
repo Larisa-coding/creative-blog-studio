@@ -572,6 +572,7 @@ export const CarouselEditorPage = () => {
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-xs leading-snug text-muted">{templateById(doc.templateId).blurb}</span>
         </label>
         <label className="mt-3 block cursor-pointer text-xs text-muted">
           Свой шрифт
