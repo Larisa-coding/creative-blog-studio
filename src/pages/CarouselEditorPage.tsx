@@ -18,7 +18,7 @@ import {
   removeObjects,
   replaceObject,
 } from '@/features/carousel/editorActions'
-import { EFFECTS, applyEffect } from '@/features/carousel/effects'
+import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effects'
 import { exportCarousel } from '@/features/carousel/exportSlides'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { moveBlock, sourceToRaw } from '@/features/carousel/splitText'
@@ -27,6 +27,7 @@ import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitle
 import type { CarouselDocument, SceneObject, TextObject } from '@/types/scene'
 import { downloadBlob, id, safeFileName } from '@/utils/helpers'
 import { fontHasCyrillic, isFontKind, isImageKind, sniffBytes } from '@/utils/sniff'
+import { FilePick } from '@/components/FilePick'
 import { Button } from '@/components/ui'
 import { extractPalette } from '@/features/carousel/colors'
 
@@ -135,6 +136,25 @@ export const CarouselEditorPage = () => {
     setSelected([object.id])
   }
 
+  const addPhoto = (file: File) => {
+    void (async () => {
+      const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
+      if (!isImageKind(sniffBytes(bytes))) {
+        toast.error('Файл не похож на изображение')
+        return
+      }
+      const bitmap = await createImageBitmap(file)
+      const assetId = id()
+      await putAsset({ id: assetId, projectId, kind: 'image', name: file.name, mime: file.type || 'image/png', blob: file })
+      add(createImageObject(doc, assetId))
+      const palette = extractPalette(bitmap, bitmap.width, bitmap.height)
+      bitmap.close()
+      if (palette[0]) toast(`Цвета фото: ${palette.map((swatch) => swatch.hex).join(' ')}`)
+    })()
+  }
+
+  const active = new Set(activeEffectIds(slide, selectedObjects))
+
   const exportAs = (kind: 'png' | 'jpeg' | 'pdf' | 'zip', only?: number) => {
     void exportCarousel(doc, kind, quality, only)
       .then((file) => downloadBlob(file.blob, safeFileName(name, file.extension)))
@@ -214,32 +234,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => add(createShape(doc, 'ellipse'))}>Круг</Button>
           <Button tone="ghost" onClick={() => add(createLine(doc))}>Линия</Button>
           <Button tone="ghost" onClick={() => add(createSticker(doc))}>Стикер</Button>
-          <label className="cursor-pointer px-3 py-2 text-sm">
-            Фото
-            <input
-              className="sr-only"
-              type="file"
-              accept="image/*"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (!file) return
-                void (async () => {
-                  const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
-                  if (!isImageKind(sniffBytes(bytes))) {
-                    toast.error('Файл не похож на изображение')
-                    return
-                  }
-                  const bitmap = await createImageBitmap(file)
-                  const assetId = id()
-                  await putAsset({ id: assetId, projectId, kind: 'image', name: file.name, mime: file.type || 'image/png', blob: file })
-                  add(createImageObject(doc, assetId))
-                  const palette = extractPalette(bitmap, bitmap.width, bitmap.height)
-                  bitmap.close()
-                  if (palette[0]) toast(`Цвета фото: ${palette.map((swatch) => swatch.hex).join(' ')}`)
-                })()
-              }}
-            />
-          </label>
+          <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
           <Button tone="ghost" onClick={() => setGrid((value) => !value)}>Сетка</Button>
           <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
           <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
@@ -261,7 +256,8 @@ export const CarouselEditorPage = () => {
             onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
           />
         </div>
-        <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-line bg-ink p-2 md:hidden">
+        <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line bg-ink p-2 md:hidden">
+          <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
           <Button tone="ghost" onClick={() => add(createText(doc))}>Текст</Button>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('zip')}>ZIP</Button>
@@ -315,12 +311,24 @@ export const CarouselEditorPage = () => {
           />
         </label>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          {EFFECTS.map((effect) => (
-            <button key={effect.id} type="button" className="border border-line px-2 py-1 text-left text-xs" onClick={() => commit(applyEffect(doc, slide.id, effect.id, selectedObjects))}>
-              {effect.label}
-            </button>
-          ))}
+          {EFFECTS.map((effect) => {
+            const chosen = active.has(effect.id)
+            return (
+              <button
+                key={effect.id}
+                type="button"
+                aria-pressed={chosen}
+                className={`border-2 px-2 py-2 text-left text-xs transition-none ${chosen ? 'border-acid bg-acid text-ink' : 'border-line text-paper'}`}
+                onClick={() => commit(applyEffect(doc, slide.id, effect.id, selectedObjects))}
+              >
+                {effect.label}
+              </button>
+            )
+          })}
         </div>
+        <p className="mt-2 text-xs text-acid" role="status">
+          {active.size ? `Выбрано: ${EFFECTS.filter((effect) => active.has(effect.id)).map((effect) => effect.label).join(', ')}` : 'Эффект не выбран'}
+        </p>
         <label className="mt-4 block text-xs text-muted">
           Шаблон
           <select

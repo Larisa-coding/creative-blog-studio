@@ -10,6 +10,7 @@ import { proposeCarousels, type CarouselProposal } from '@/features/carousel/var
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { createProject, putAsset } from '@/database/projects'
+import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { isImageKind, sniffBytes } from '@/utils/sniff'
 import { id } from '@/utils/helpers'
@@ -43,7 +44,9 @@ export const CarouselWizardPage = () => {
   const dropzone = useDropzone({
     accept: { 'image/*': [] },
     maxFiles: mode === 'image' ? 1 : 12,
-    onDrop: (accepted) => setFiles(accepted),
+    noClick: true,
+    noKeyboard: true,
+    onDrop: (accepted) => setFiles(mode === 'image' ? accepted.slice(0, 1) : accepted.slice(0, 12)),
   })
 
   useEffect(() => {
@@ -199,9 +202,16 @@ export const CarouselWizardPage = () => {
             )}
           </div>
           {wantsPhoto && (
-            <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8" role="button" tabIndex={0} aria-label="Загрузить изображения">
-              <input {...dropzone.getInputProps()} />
-              <p>Перетащите {mode === 'image' ? 'фото' : 'несколько фото'} или нажмите для выбора.</p>
+            <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8">
+              <p>Перетащите {mode === 'image' ? 'фото' : 'несколько фото'} или откройте галерею кнопкой.</p>
+              <div className="mt-4">
+                <FilePick
+                  label={mode === 'image' ? 'Добавить фото' : 'Добавить фото из галереи'}
+                  accept="image/*"
+                  multiple={mode === 'images'}
+                  onFiles={(picked) => setFiles(mode === 'image' ? picked.slice(0, 1) : picked.slice(0, 12))}
+                />
+              </div>
               <ul className="mt-3 text-sm text-muted">
                 {files.map((file) => (
                   <li key={file.name}>{file.name}</li>

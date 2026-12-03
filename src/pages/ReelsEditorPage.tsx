@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
+import { FilePick } from '@/components/FilePick'
 import { toast } from 'sonner'
 import { bumpUsage, deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, readUsage, renameProject, saveProject } from '@/database/projects'
 import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
@@ -111,6 +112,8 @@ export const ReelsEditorPage = () => {
   const dropzone = useDropzone({
     accept: { 'video/*': ['.mp4', '.mov', '.webm'] },
     maxFiles: 6,
+    noClick: true,
+    noKeyboard: true,
     onDrop: (files) => {
       void addFiles(files)
     },
@@ -350,9 +353,11 @@ export const ReelsEditorPage = () => {
         <p className="mt-2 text-xs text-muted">
           {caps ? `${caps.mode} · WebCodecs ${caps.webcodecs ? 'да' : 'нет'} · WebGPU ${caps.webgpu ? 'да' : 'нет'} · Worker ${caps.workers ? 'да' : 'нет'}` : 'Проверяем устройство…'}
         </p>
-        <div {...dropzone.getRootProps()} className="mt-4 border border-dashed border-line p-4" role="button" tabIndex={0} aria-label="Загрузить видео">
-          <input {...dropzone.getInputProps()} />
-          Перетащите MP4, MOV или WebM. Файлы остаются в браузере.
+        <div {...dropzone.getRootProps()} className="mt-4 border border-dashed border-line p-4">
+          <p>Перетащите MP4, MOV или WebM. Файлы остаются в браузере.</p>
+          <div className="mt-3">
+            <FilePick label="Добавить видео" accept="video/mp4,video/quicktime,video/webm,video/*" multiple onFiles={(files) => void addFiles(files)} />
+          </div>
         </div>
         <ul className="mt-4 space-y-3">
           {doc.sources.map((source) => (
@@ -498,10 +503,11 @@ export const ReelsEditorPage = () => {
             </li>
           ))}
         </ul>
-        <label className="block text-xs text-muted">
-          Своя музыка. Права на трек остаются на вас.
-          <input className="mt-1 block w-full" type="file" accept="audio/*" onChange={(event) => {
-            const file = event.target.files?.[0]
+        <div className="text-xs text-muted">
+          <p>Своя музыка. Права на трек остаются на вас.</p>
+          <div className="mt-2">
+            <FilePick label="Добавить музыку" accept="audio/*" tone="ghost" onFiles={(files) => {
+            const file = files[0]
             if (!file) return
             void (async () => {
               const context = new AudioContext()
@@ -518,7 +524,8 @@ export const ReelsEditorPage = () => {
               update((current) => ({ ...current, music: { assetId, volume: 0.18, fadeIn: 0.4, fadeOut: 0.8, offset: 0, duck: true } }))
             })()
           }} />
-        </label>
+          </div>
+        </div>
       </aside>
     </div>
   )

@@ -132,6 +132,25 @@ export const applyEffect = (
   return doc
 }
 
+export const activeEffectIds = (slide: Slide, selected: SceneObject[]): string[] => {
+  const ids: string[] = []
+  const { texture, tint, tintOpacity, gradient } = slide.background
+  if (texture === 'grain') ids.push('grain')
+  if (texture === 'noise') ids.push('noise')
+  if (texture === 'paper') ids.push('paper')
+  if (texture === 'halftone') ids.push('halftone')
+  if (texture === 'film') ids.push(tint && tintOpacity > 0.05 ? 'vintage' : 'film')
+  if (gradient) ids.push(gradient.from === '#d7d7d7' && gradient.to === '#6d6d6d' ? 'chrome' : 'gradient')
+  const targets = selected.length ? selected : slide.objects
+  if (targets.some((object) => object.type === 'image' && object.filters.blur > 0)) ids.push('blur')
+  if (targets.some((object) => (object.type === 'text' || object.type === 'image') && object.shadowColor === '#d6ff3c' && object.shadowBlur > 0)) ids.push('glow')
+  if (targets.some((object) => (object.type === 'text' || object.type === 'image') && object.shadowColor === '#000000' && object.shadowBlur > 0)) ids.push('shadow')
+  if (slide.objects.some((object) => object.name === 'Стекло')) ids.push('glass')
+  if (slide.objects.some((object) => object.name === 'Рамка')) ids.push('border')
+  if (slide.objects.some((object) => object.name === 'Сдвиг')) ids.push('collage')
+  return ids
+}
+
 export const EFFECTS: { id: string; label: string }[] = [
   { id: 'grain', label: 'Зерно' },
   { id: 'noise', label: 'Шум' },

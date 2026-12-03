@@ -52,10 +52,23 @@ test('photo becomes a finished carousel before the editor', async ({ page }, tes
   await expect(page.getByLabel('Название проекта')).toHaveValue('витрина')
 })
 
+test('phone video button is a real gallery control', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Кнопка галереи проверяется на узком экране')
+  await page.goto('/reels/new')
+  const button = page.getByText('Добавить видео')
+  await expect(button).toBeVisible()
+  const box = await button.boundingBox()
+  expect(box?.width ?? 0).toBeGreaterThan(40)
+  expect(box?.height ?? 0).toBeGreaterThan(32)
+  const input = page.locator('input[type="file"][accept*="video"]')
+  await expect(input).toHaveCount(1)
+  await expect(input).toHaveJSProperty('disabled', false)
+})
+
 test('reels studio probes a real file and exports a cut', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Экспорт видео проверяем в десктопном Chromium')
   await page.goto('/reels/new')
-  await expect(page.getByLabel('Загрузить видео')).toBeVisible()
+  await expect(page.getByText('Добавить видео')).toBeVisible()
   await page.locator('input[type="file"]').first().setInputFiles(path.join(process.cwd(), 'e2e/fixtures/speech-gap.mp4'))
   await expect(page.getByText('speech-gap.mp4')).toBeVisible()
   await page.getByRole('button', { name: 'Сделать красиво' }).click()
