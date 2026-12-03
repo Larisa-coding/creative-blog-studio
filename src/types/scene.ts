@@ -57,7 +57,7 @@ export type ImageObject = SceneObjectBase & {
 
 export type ShapeObject = SceneObjectBase & {
   type: 'shape'
-  shape: 'rect' | 'ellipse' | 'triangle'
+  shape: 'rect' | 'ellipse' | 'triangle' | 'diamond'
   fill: string
   stroke: string
   strokeWidth: number
@@ -71,7 +71,19 @@ export type LineObject = SceneObjectBase & {
   strokeWidth: number
 }
 
-export type StickerName = 'star' | 'arrow' | 'cross' | 'tape' | 'burst' | 'ring'
+export type StickerName =
+  | 'star'
+  | 'arrow'
+  | 'cross'
+  | 'tape'
+  | 'burst'
+  | 'ring'
+  | 'heart'
+  | 'bolt'
+  | 'spark'
+  | 'flower'
+  | 'check'
+  | 'drop'
 
 export type StickerObject = SceneObjectBase & {
   type: 'sticker'

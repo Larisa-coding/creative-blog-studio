@@ -19,12 +19,13 @@ import {
   replaceObject,
 } from '@/features/carousel/editorActions'
 import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effects'
-import { exportCarousel } from '@/features/carousel/exportSlides'
+import { exportCarousel, saveSlidePictures } from '@/features/carousel/exportSlides'
+import { STICKER_CHOICES } from '@/features/carousel/stickers'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { moveBlock, sourceToRaw } from '@/features/carousel/splitText'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
-import type { CarouselDocument, SceneObject, TextObject } from '@/types/scene'
+import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
 import { downloadBlob, id, safeFileName } from '@/utils/helpers'
 import { fontHasCyrillic, isFontKind, isImageKind, sniffBytes } from '@/utils/sniff'
 import { FilePick } from '@/components/FilePick'
@@ -45,6 +46,7 @@ export const CarouselEditorPage = () => {
   const [saved, setSaved] = useState(true)
   const [quality, setQuality] = useState(0.92)
   const [editing, setEditing] = useState<string | null>(null)
+  const [picker, setPicker] = useState<'shape' | 'sticker' | null>(null)
   const entitlements = entitlementsFor('free')
 
   useEffect(() => {
@@ -161,6 +163,27 @@ export const CarouselEditorPage = () => {
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Экспорт не удался'))
   }
 
+  const savePictures = () => {
+    void saveSlidePictures(doc, quality, name)
+      .then((mode) => {
+        if (mode === 'files') toast('Слайды сохраняются картинками по очереди')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        toast.error(error instanceof Error ? error.message : 'Экспорт не удался')
+      })
+  }
+
+  const addShape = (shape: ShapeObject['shape'], cornerRadius = 0) => {
+    add(createShape(doc, shape, cornerRadius))
+    setPicker(null)
+  }
+
+  const addSticker = (sticker: StickerName) => {
+    add(createSticker(doc, sticker))
+    setPicker(null)
+  }
+
   const activeText = selectedObjects.find((object): object is TextObject => object.type === 'text')
 
   return (
@@ -230,11 +253,26 @@ export const CarouselEditorPage = () => {
       <section className="relative overflow-auto bg-graphite">
         <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-line bg-ink/90 p-2">
           <Button tone="ghost" onClick={() => add(createText(doc))}>Текст</Button>
-          <Button tone="ghost" onClick={() => add(createShape(doc, 'rect'))}>Фигура</Button>
-          <Button tone="ghost" onClick={() => add(createShape(doc, 'ellipse'))}>Круг</Button>
+          <Button tone="ghost" aria-expanded={picker === 'shape'} onClick={() => setPicker((current) => (current === 'shape' ? null : 'shape'))}>Фигура</Button>
+          <Button tone="ghost" aria-expanded={picker === 'sticker'} onClick={() => setPicker((current) => (current === 'sticker' ? null : 'sticker'))}>Стикер</Button>
           <Button tone="ghost" onClick={() => add(createLine(doc))}>Линия</Button>
-          <Button tone="ghost" onClick={() => add(createSticker(doc))}>Стикер</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
+          {picker === 'shape' && (
+            <div className="flex w-full flex-wrap gap-1" role="listbox" aria-label="Фигуры">
+              <Button tone="paper" onClick={() => addShape('rect')}>Прямоугольник</Button>
+              <Button tone="paper" onClick={() => addShape('rect', 48)}>Плашка</Button>
+              <Button tone="paper" onClick={() => addShape('ellipse')}>Круг</Button>
+              <Button tone="paper" onClick={() => addShape('triangle')}>Треугольник</Button>
+              <Button tone="paper" onClick={() => addShape('diamond')}>Ромб</Button>
+            </div>
+          )}
+          {picker === 'sticker' && (
+            <div className="flex w-full flex-wrap gap-1" role="listbox" aria-label="Стикеры">
+              {STICKER_CHOICES.map((choice) => (
+                <Button key={choice.id} tone="paper" onClick={() => addSticker(choice.id)}>{choice.label}</Button>
+              ))}
+            </div>
+          )}
           <Button tone="ghost" onClick={() => setGrid((value) => !value)}>Сетка</Button>
           <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
           <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
@@ -258,7 +296,7 @@ export const CarouselEditorPage = () => {
         </div>
         <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
           <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
-          <Button tone="paper" onClick={() => exportAs('zip')}>Скачать слайды</Button>
+          <Button tone="paper" onClick={savePictures}>Скачать слайды</Button>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
@@ -267,7 +305,12 @@ export const CarouselEditorPage = () => {
       <aside className="border-l border-line p-3 text-sm">
         <div className="grid grid-cols-2 gap-2">
           <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
-          <Button tone="paper" onClick={() => exportAs('zip')}>Скачать слайды</Button>
+          <div className="hidden lg:block">
+            <Button tone="paper" className="w-full" onClick={() => exportAs('zip')}>Скачать слайды</Button>
+          </div>
+          <div className="lg:hidden">
+            <Button tone="paper" className="w-full" onClick={savePictures}>Скачать слайды</Button>
+          </div>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
         </div>

@@ -1,19 +1,43 @@
 import { templateById } from '@/features/carousel/catalog'
-import { composeTemplate, type Palette, type RecipeNode, type Template } from '@/features/carousel/recipe'
+import { composeTemplate, type Palette, type Recipe, type RecipeNode, type Template } from '@/features/carousel/recipe'
 import { charBudget, packBlocks, parseSource, slideCopy } from '@/features/carousel/splitText'
 import type { CarouselDocument, Slide, SourceSlide } from '@/types/scene'
 import { id } from '@/utils/helpers'
 
-const withPhotoCover = (template: Template): Template => {
-  if (template.cover.nodes.some((node) => node.k === 'image')) return template
-  const nodes: RecipeNode[] = [
-    { k: 'image', box: [0.06, 0.05, 0.88, 0.48], frame: '$ink' },
-    { k: 'text', role: 'kicker', box: [0.06, 0.56, 0.6, 0.04], face: 'mono', size: 0.02, color: '$accent', track: 3 },
-    { k: 'text', role: 'title', box: [0.06, 0.62, 0.88, 0.16], face: 'display', size: 0.052, color: '$ink', line: 0.96 },
-    { k: 'text', role: 'body', box: [0.06, 0.8, 0.88, 0.14], face: 'body', size: 0.024, color: '$ink' },
-  ]
-  return { ...template, cover: { ...template.cover, nodes } }
+type Rel = readonly [number, number, number, number]
+
+const lowerBox = (box: Rel): Rel => {
+  const [x, y, width, height] = box
+  const nextY = 0.5 + y * 0.46
+  const nextHeight = Math.min(height * 0.46, Math.max(0.03, 0.97 - nextY))
+  return [x, nextY, width, nextHeight]
 }
+
+const shiftNode = (node: RecipeNode): RecipeNode => {
+  if (node.k === 'line') {
+    return {
+      ...node,
+      a: [node.a[0], 0.5 + node.a[1] * 0.46],
+      b: [node.b[0], 0.5 + node.b[1] * 0.46],
+    }
+  }
+  return { ...node, box: lowerBox(node.box) }
+}
+
+const ensurePhotoSlot = (recipe: Recipe): Recipe => {
+  if (recipe.nodes.some((node) => node.k === 'image')) return recipe
+  return {
+    ...recipe,
+    nodes: [{ k: 'image', box: [0.06, 0.05, 0.88, 0.42], frame: '$ink' }, ...recipe.nodes.map(shiftNode)],
+  }
+}
+
+const withPhotos = (template: Template): Template => ({
+  ...template,
+  cover: ensurePhotoSlot(template.cover),
+  inner: ensurePhotoSlot(template.inner),
+  end: ensurePhotoSlot(template.end),
+})
 
 const imageIdsFromSlides = (slides: Slide[] | undefined): string[] => {
   const ids: string[] = []
@@ -62,7 +86,7 @@ export const materialize = (input: {
   const imageAssetIds = input.imageAssetIds?.length ? input.imageAssetIds : imageIdsFromSlides(input.slides)
   let template = templateById(input.templateId)
   if (input.palette) template = { ...template, palette: input.palette }
-  if (input.coverPhoto && imageAssetIds.length) template = withPhotoCover(template)
+  if (imageAssetIds.length) template = withPhotos(template)
   const total = input.sourceSlides.length
   const slides = input.sourceSlides.map((source, index) => {
     const copy = slideCopy(source)

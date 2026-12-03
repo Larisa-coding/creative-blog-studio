@@ -5,6 +5,7 @@ import { buildPdf } from '@/features/carousel/pdf'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import type { CarouselDocument } from '@/types/scene'
 import { ensureFonts } from '@/services/fonts'
+import { downloadBlob, safeFileName } from '@/utils/helpers'
 
 const renderSlideBlob = async (
   doc: CarouselDocument,
@@ -74,4 +75,26 @@ export const exportCarousel = async (
   const mime = kind === 'jpeg' ? 'image/jpeg' : 'image/png'
   const blob = await renderSlideBlob(doc, indexes[0] ?? 0, mime, quality, imageSources)
   return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
+}
+
+export const saveSlidePictures = async (
+  doc: CarouselDocument,
+  quality: number,
+  name: string,
+  imageSources?: Record<string, string>,
+): Promise<'shared' | 'files'> => {
+  const files: File[] = []
+  for (let index = 0; index < doc.slides.length; index += 1) {
+    const blob = await renderSlideBlob(doc, index, 'image/png', quality, imageSources)
+    files.push(new File([blob], `${String(index + 1).padStart(2, '0')}.png`, { type: 'image/png' }))
+  }
+  if (typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
+    await navigator.share({ files, title: name })
+    return 'shared'
+  }
+  for (const file of files) {
+    downloadBlob(file, safeFileName(`${name}-${file.name.replace(/\.png$/, '')}`, 'png'))
+    await new Promise((resolve) => window.setTimeout(resolve, 450))
+  }
+  return 'files'
 }

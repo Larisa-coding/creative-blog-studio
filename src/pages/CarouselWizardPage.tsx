@@ -8,7 +8,7 @@ import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
 import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
-import { exportCarousel } from '@/features/carousel/exportSlides'
+import { exportCarousel, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { slideCopy } from '@/features/carousel/splitText'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
@@ -265,7 +265,16 @@ export const CarouselWizardPage = () => {
                 </Button>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="ghost" onClick={() => void saveProposal(proposal, 'pdf', urls)}>Скачать PDF</Button>
-                  <Button tone="ghost" onClick={() => void saveProposal(proposal, 'zip', urls)}>Скачать слайды</Button>
+                  <div className="lg:hidden">
+                    <Button tone="ghost" className="w-full" onClick={() => void saveProposalPictures(proposal, urls)}>
+                      Скачать слайды
+                    </Button>
+                  </div>
+                  <div className="hidden lg:block">
+                    <Button tone="ghost" className="w-full" onClick={() => void saveProposal(proposal, 'zip', urls)}>
+                      Скачать слайды
+                    </Button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -292,6 +301,16 @@ export const CarouselWizardPage = () => {
       </div>
     </div>
   )
+}
+
+const saveProposalPictures = async (proposal: CarouselProposal, imageSources: Record<string, string>) => {
+  try {
+    const mode = await saveSlidePictures(proposal.document, 0.92, proposal.name, imageSources)
+    if (mode === 'files') toast('Слайды сохраняются картинками по очереди')
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+  }
 }
 
 const saveProposal = async (proposal: CarouselProposal, kind: 'pdf' | 'zip', imageSources: Record<string, string>) => {

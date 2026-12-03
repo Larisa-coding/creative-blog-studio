@@ -1,4 +1,4 @@
-import type { CarouselDocument, SceneObject, Slide, TextObject } from '@/types/scene'
+import type { CarouselDocument, SceneObject, ShapeObject, Slide, StickerName, TextObject } from '@/types/scene'
 import { id } from '@/utils/helpers'
 
 export const patchSlide = (
@@ -113,10 +113,17 @@ export const createText = (doc: CarouselDocument): TextObject => ({
   shadowOffsetY: 0,
 })
 
-export const createShape = (doc: CarouselDocument, shape: 'rect' | 'ellipse'): SceneObject =>
+const SHAPE_NAMES: Record<ShapeObject['shape'], string> = {
+  rect: 'Прямоугольник',
+  ellipse: 'Круг',
+  triangle: 'Треугольник',
+  diamond: 'Ромб',
+}
+
+export const createShape = (doc: CarouselDocument, shape: ShapeObject['shape'], cornerRadius = 0): SceneObject =>
   base({
     id: id(),
-    name: shape === 'rect' ? 'Прямоугольник' : 'Эллипс',
+    name: SHAPE_NAMES[shape],
     type: 'shape',
     shape,
     x: doc.width * 0.2,
@@ -131,7 +138,7 @@ export const createShape = (doc: CarouselDocument, shape: 'rect' | 'ellipse'): S
     fill: '#ff3b1a',
     stroke: '',
     strokeWidth: 0,
-    cornerRadius: 0,
+    cornerRadius,
   })
 
 export const createLine = (doc: CarouselDocument): SceneObject => ({
@@ -152,11 +159,11 @@ export const createLine = (doc: CarouselDocument): SceneObject => ({
   strokeWidth: 4,
 })
 
-export const createSticker = (doc: CarouselDocument): SceneObject => ({
+export const createSticker = (doc: CarouselDocument, sticker: StickerName = 'star'): SceneObject => ({
   id: id(),
-  name: 'Звезда',
+  name: sticker,
   type: 'sticker',
-  sticker: 'star',
+  sticker,
   fill: '#d6ff3c',
   x: doc.width * 0.7,
   y: doc.height * 0.12,
