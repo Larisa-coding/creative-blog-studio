@@ -6,8 +6,22 @@ import { materialize } from '@/features/carousel/buildDocument'
 import { charBudget, packBlocks, parseSource } from '@/features/carousel/splitText'
 import type { CarouselDocument } from '@/types/scene'
 
-const PHOTO_STYLES = ['fashion-crop', 'collage-frames', 'editorial-masthead', 'swiss-index']
-const TEXT_STYLES = ['editorial-masthead', 'brutal-stamp', 'swiss-index', 'business-agenda']
+const variedTemplates = (preferredId: string | undefined, allow: (templateId: string) => boolean): string[] => {
+  const picked: string[] = []
+  const categories = new Set<string>()
+  const take = (templateId: string) => {
+    if (picked.length >= 4 || picked.includes(templateId) || !allow(templateId)) return
+    picked.push(templateId)
+    categories.add(templateById(templateId).category)
+  }
+  if (preferredId) take(preferredId)
+  for (const template of TEMPLATES) {
+    if (categories.has(template.category)) continue
+    take(template.id)
+  }
+  for (const template of TEMPLATES) take(template.id)
+  return picked
+}
 
 export type CarouselProposal = {
   id: string
@@ -30,11 +44,9 @@ export const proposeCarousels = (input: {
   allow: (templateId: string) => boolean
   drafts?: string[]
   draftSource?: DraftSource | null
+  templateId?: string
 }): CarouselProposal[] => {
-  const preferred = input.imageAssetIds.length ? PHOTO_STYLES : TEXT_STYLES
-  const ids = preferred.filter((templateId) => input.allow(templateId))
-  const fallback = TEMPLATES.filter((template) => input.allow(template.id)).map((template) => template.id)
-  const chosen = [...ids, ...fallback.filter((templateId) => !ids.includes(templateId))].slice(0, 4)
+  const chosen = variedTemplates(input.templateId, input.allow)
   const custom = input.ownText.trim()
   return chosen.map((templateId, index) => {
     const template = templateById(templateId)

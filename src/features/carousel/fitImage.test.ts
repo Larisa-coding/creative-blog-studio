@@ -26,6 +26,21 @@ describe('photo frames', () => {
     })
   })
 
+  it('keeps dark type on a light template when an old palette washed the ink out', () => {
+    const sourceSlides = packBlocks(parseSource('# Обложка\n\nТекст обложки'), 500)
+    const document = materialize({
+      formatId: 'ig-portrait',
+      width: 1080,
+      height: 1350,
+      templateId: 'editorial-masthead',
+      sourceRaw: '',
+      sourceSlides,
+      palette: { bg: '#f3eee6', ink: '#f7f1e8', accent: '#f3d7b5', muted: '#e6dfd3', paper: '#fffaf3', alt: '#f3eee6' },
+    })
+    const title = document.slides[0]?.objects.find((object) => object.type === 'text' && object.role === 'title')
+    expect(title && title.type === 'text' ? title.fill.toLowerCase() : '').toBe('#161513')
+  })
+
   it('puts the uploaded photo on every slide', () => {
     const template = templateById('editorial-masthead')
     const sourceSlides = packBlocks(
