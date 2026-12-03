@@ -13,6 +13,7 @@ export default tseslint.config(
       'test-results',
       'public/icons',
       'scripts',
+      '.wrangler',
     ],
   },
   js.configs.recommended,

@@ -22,6 +22,10 @@ IndexedDB через Dexie (`src/database`) хранит проекты, Blob-а
 
 Распознавание живёт в `workers/whisper.worker.ts` и стартует только из кнопки «Распознать речь».
 
+## Обложки Workers AI
+
+`worker/` — отдельный Cloudflare Worker, не путать с браузерными worker-ами Whisper и звука. Сайт ходит только на `/api/ai`. В разработке Vite пересылает этот путь на локальный Worker. Токен и Account ID читаются на сервере из `env.CF_API_TOKEN` и `env.CF_ACCOUNT_ID` и уходят только на `api.cloudflare.com`. В клиентский бандл они не входят. Редактор этот адрес пока не вызывает.
+
 ## Тариф
 
 `features/subscription/entitlements.ts` описывает free и pro. Сейчас пользователь всегда free. Локальный флаг не включает PRO. Водяной знак рисуется в момент экспорта видео и не записывается в проект.

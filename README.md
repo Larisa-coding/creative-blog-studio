@@ -44,6 +44,41 @@ npm run test:e2e
 
 E2E ставит браузер один раз: `npx playwright install chromium`.
 
+## Workers AI
+
+Обложки готовятся отдельным Worker. Токен в сайт не входит. Файл `.dev.vars` уже создан и не коммитится. Впиши в него две строки и сохрани:
+
+```
+CF_API_TOKEN=твой_токен
+CF_ACCOUNT_ID=твой_account_id
+```
+
+Локальный запуск и проверка:
+
+```bash
+npm run worker:dev
+```
+
+В другом терминале:
+
+```bash
+curl -s http://127.0.0.1:8787/api/ai/health
+curl -s http://127.0.0.1:8787/api/ai/status
+```
+
+`health` показывает только `token: true` и `account: true`, без значений. `status` делает настоящий запрос к Workers AI.
+
+Публикация — отдельный вход Wrangler, не этот API Token:
+
+```bash
+npx wrangler login
+npx wrangler secret put CF_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_ID
+npx wrangler deploy
+```
+
+Перед `deploy` замени `CF_ALLOWED_ORIGIN` в `wrangler.jsonc` на адрес студии. Пока редактор не вызывает генерацию, публиковать Worker не обязательно: открытый адрес тратит общий дневной запас.
+
 ## Документы
 
 - [ARCHITECTURE.md](ARCHITECTURE.md)

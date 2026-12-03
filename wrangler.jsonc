@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "creative-studio-ai",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false,
+  },
+  "dev": {
+    "port": 8787,
+  },
+  // Public dev origin only. The API token and account id are not stored in this file.
+  // Local values come from .dev.vars. Production values come from Worker secrets.
+  "vars": {
+    "CF_ALLOWED_ORIGIN": "http://127.0.0.1:5173,http://localhost:5173",
+  },
+}
