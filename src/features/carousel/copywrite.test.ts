@@ -22,6 +22,26 @@ describe('local carousel copy', () => {
     expect(mixed[1]).toBe('# Второй')
   })
 
+  it('keeps human sentences when the model skips hash marks', () => {
+    const fallback = ['# local one', '# local two']
+    const raw = [
+      'Слайд 1',
+      'Кофе помогает замедлиться утром.',
+      '---',
+      'Слайд 2',
+      'Первый глоток собирает мысли.',
+      '===',
+      'Слайд 1',
+      'Начните с воды, потом кофе.',
+      '---',
+      'Слайд 2',
+      'Не пейте на бегу.',
+    ].join('\n')
+    const parts = splitDrafts(raw, fallback)
+    expect(parts[0]).toContain('замедлиться')
+    expect(parts[1]).toContain('воды')
+  })
+
   it('changes the opening when the angle changes', () => {
     const openings = COPY_ANGLES.map((angle) => writeCarousel('витрина', 'свет, цена', angle).split('\n')[0])
     expect(new Set(openings).size).toBe(COPY_ANGLES.length)
@@ -46,6 +66,23 @@ describe('local carousel copy', () => {
     const cover = proposals[0]?.document.slides[0]
     expect(cover?.objects.some((object) => object.type === 'image' && object.assetId === 'photo-1')).toBe(true)
     expect(proposals[0]?.document.slides.length).toBeGreaterThan(1)
-    expect(proposals.map((proposal) => proposal.templateId)).toContain('fashion-crop')
+    expect(new Set(proposals.map((proposal) => proposal.templateId)).size).toBe(4)
+  })
+
+  it('puts the template opened from the list first', () => {
+    const proposals = proposeCarousels({
+      topic: 'витрина',
+      keywords: 'свет',
+      ownText: '',
+      formatId: 'ig-portrait',
+      width: 1080,
+      height: 1350,
+      imageAssetIds: [],
+      swatches: [],
+      allow: () => true,
+      templateId: 'neon-grid',
+    })
+    expect(proposals[0]?.templateId).toBe('neon-grid')
+    expect(new Set(proposals.map((proposal) => proposal.templateId)).size).toBe(4)
   })
 })

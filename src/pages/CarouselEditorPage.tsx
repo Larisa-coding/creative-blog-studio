@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { getProject, putAsset, renameProject, saveProject } from '@/database/projects'
 import { copyPhotoOntoEverySlide, materialize } from '@/features/carousel/buildDocument'
+import { contrastText } from '@/features/carousel/colors'
 import { TEMPLATES, templateById } from '@/features/carousel/catalog'
 import {
   alignObjects,
@@ -219,7 +220,7 @@ export const CarouselEditorPage = () => {
               key={item.id}
               type="button"
               className={`block w-full border p-2 text-left text-sm ${index === slideIndex ? 'border-acid' : 'border-line'}`}
-              style={{ background: item.background.fill, color: '#f3eee6' }}
+              style={{ background: item.background.fill, color: contrastText(item.background.fill) }}
               onClick={() => {
                 setSlideIndex(index)
                 setSelected([])

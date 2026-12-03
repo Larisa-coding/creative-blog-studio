@@ -55,6 +55,8 @@ input,
 textarea,
 select {
   border-radius: 2px;
+  color: var(--color-paper);
+  color-scheme: dark;
 }
 
 .lab-grid {

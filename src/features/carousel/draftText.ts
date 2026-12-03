@@ -8,12 +8,47 @@ const clean = (value: string): string =>
     .replace(/```/g, '')
     .trim()
 
+const asSlides = (part: string): string => {
+  const lines = clean(part)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (!lines.length) return ''
+  if (lines.some((line) => line.startsWith('#'))) return lines.join('\n')
+  const blocks: string[] = []
+  let title = ''
+  let body: string[] = []
+  const flush = () => {
+    if (!title && !body.length) return
+    blocks.push(`# ${title || 'Слайд'}\n${body.join('\n')}`.trim())
+    title = ''
+    body = []
+  }
+  for (const line of lines) {
+    const heading = line.match(/^(?:слайд|вариант)\s*[1-9]\b[:.\-\s]*(.*)$/i)
+    if (heading) {
+      flush()
+      title = heading[1]?.trim() || line
+      continue
+    }
+    if (line === '---') {
+      flush()
+      continue
+    }
+    if (!title) title = line.replace(/^#+\s*/, '')
+    else body.push(line.replace(/^#+\s*/, ''))
+  }
+  flush()
+  return blocks.join('\n---\n')
+}
+
 export const splitDrafts = (content: string, fallback: string[]): string[] => {
-  const parts = clean(content)
-    .split(/\n\s*===\s*\n/)
-    .map((part) => clean(part))
-    .filter((part) => part.includes('#'))
-  return fallback.map((local, index) => parts[index] || local)
+  const text = clean(content)
+  const chunks = text
+    .split(/\n\s*===\s*\n|\n\s*вариант\s+[1-4]\b/i)
+    .map((part) => asSlides(part))
+    .filter((part) => part.includes('#') && part.replace(/#/g, '').trim().length > 12)
+  return fallback.map((local, index) => chunks[index] || local)
 }
 
 export const draftCarousels = async (
@@ -24,7 +59,7 @@ export const draftCarousels = async (
   const subject = topic.trim() || 'ваш материал'
   const words = keywords.trim() || subject
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 12000)
+  const timer = window.setTimeout(() => controller.abort(), 20000)
   try {
     const response = await fetch('https://text.pollinations.ai/openai', {
       method: 'POST',
@@ -36,7 +71,7 @@ export const draftCarousels = async (
           {
             role: 'system',
             content:
-              'Ты пишешь тексты каруселей для соцсетей по-русски. Пиши про саму тему, как готовый пост. Не пиши про дизайн, шрифты и шаблоны. Без английского, без хештегов.',
+              'Ты пишешь тексты каруселей для соцсетей по-русски. Пиши живыми предложениями, как человек объясняет тему другу. Не склеивай слова темы в формулу и не повторяй одно и то же. Не пиши про дизайн, шрифты и шаблоны. Без английского и без хештегов.',
           },
           {
             role: 'user',
@@ -49,7 +84,10 @@ export const draftCarousels = async (
     const data = (await response.json()) as { choices?: { message?: { content?: string } }[] }
     const content = data.choices?.[0]?.message?.content
     if (typeof content !== 'string' || !content.includes('#')) return { texts: local, source: 'device' }
-    return { texts: splitDrafts(content, local), source: 'model' }
+    const texts = splitDrafts(content, local)
+    const adopted = texts.filter((text, index) => text !== local[index]).length
+    if (!adopted) return { texts: local, source: 'device' }
+    return { texts, source: 'model' }
   } catch {
     return { texts: local, source: 'device' }
   } finally {

@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import { createRoot } from 'react-dom/client'
 import JSZip from 'jszip'
+import { getAsset } from '@/database/projects'
 import { copyPhotoOntoEverySlide } from '@/features/carousel/buildDocument'
 import { buildPdf } from '@/features/carousel/pdf'
 import { SlideStage } from '@/features/carousel/SlideStage'
@@ -18,7 +19,7 @@ const renderSlideBlob = async (
   const families = doc.slides[index]?.objects.flatMap((object) => (object.type === 'text' ? [object.fontFamily] : [])) ?? []
   await ensureFonts(families)
   const host = document.createElement('div')
-  host.style.cssText = 'position:fixed;left:-12000px;top:0;pointer-events:none;'
+  host.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none;z-index:-1;'
   document.body.append(host)
   const root = createRoot(host)
   const holder: { stage: Konva.Stage | null } = { stage: null }
@@ -40,12 +41,41 @@ const renderSlideBlob = async (
       />,
     )
   })
-  await new Promise((resolve) => requestAnimationFrame(resolve))
+  holder.stage?.draw()
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const blob = (await holder.stage?.toBlob({ mimeType: mime, quality, pixelRatio: 1 })) ?? null
   root.unmount()
   host.remove()
   if (!blob) throw new Error('Не удалось отрисовать слайд')
   return blob
+}
+
+const storedImageSources = async (
+  doc: CarouselDocument,
+  given?: Record<string, string>,
+): Promise<{ sources: Record<string, string>; created: string[] }> => {
+  const sources = { ...given }
+  const created: string[] = []
+  const ids = new Set<string>()
+  for (const slide of doc.slides) {
+    for (const object of slide.objects) {
+      if (object.type === 'image' && object.assetId && !sources[object.assetId]) ids.add(object.assetId)
+    }
+  }
+  await Promise.all(
+    [...ids].map(async (assetId) => {
+      const asset = await getAsset(assetId)
+      if (!asset?.blob) return
+      const url = URL.createObjectURL(asset.blob)
+      sources[assetId] = url
+      created.push(url)
+    }),
+  )
+  return { sources, created }
+}
+
+const releaseSources = (urls: string[]) => {
+  for (const url of urls) URL.revokeObjectURL(url)
 }
 
 export const exportCarousel = async (
@@ -57,26 +87,31 @@ export const exportCarousel = async (
 ): Promise<{ blob: Blob; extension: string; mime: string }> => {
   const ready = copyPhotoOntoEverySlide(doc)
   const indexes = onlyIndex === undefined ? ready.slides.map((_, index) => index) : [onlyIndex]
-  if (kind === 'pdf') {
-    const pages = []
-    for (const index of indexes) {
-      const blob = await renderSlideBlob(ready, index, 'image/jpeg', quality, imageSources)
-      pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: doc.width, height: doc.height })
+  const loaded = await storedImageSources(ready, imageSources)
+  try {
+    if (kind === 'pdf') {
+      const pages = []
+      for (const index of indexes) {
+        const blob = await renderSlideBlob(ready, index, 'image/jpeg', quality, loaded.sources)
+        pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: doc.width, height: doc.height })
+      }
+      return { blob: new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' }), extension: 'pdf', mime: 'application/pdf' }
     }
-    return { blob: new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' }), extension: 'pdf', mime: 'application/pdf' }
-  }
-  if (kind === 'zip' || indexes.length > 1) {
-    const zip = new JSZip()
-    for (const index of indexes) {
-      const blob = await renderSlideBlob(ready, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, imageSources)
-      zip.file(`${String(index + 1).padStart(2, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`, blob)
+    if (kind === 'zip' || indexes.length > 1) {
+      const zip = new JSZip()
+      for (const index of indexes) {
+        const blob = await renderSlideBlob(ready, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, loaded.sources)
+        zip.file(`${String(index + 1).padStart(2, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`, blob)
+      }
+      const blob = await zip.generateAsync({ type: 'blob' })
+      return { blob, extension: 'zip', mime: 'application/zip' }
     }
-    const blob = await zip.generateAsync({ type: 'blob' })
-    return { blob, extension: 'zip', mime: 'application/zip' }
+    const mime = kind === 'jpeg' ? 'image/jpeg' : 'image/png'
+    const blob = await renderSlideBlob(ready, indexes[0] ?? 0, mime, quality, loaded.sources)
+    return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
+  } finally {
+    releaseSources(loaded.created)
   }
-  const mime = kind === 'jpeg' ? 'image/jpeg' : 'image/png'
-  const blob = await renderSlideBlob(ready, indexes[0] ?? 0, mime, quality, imageSources)
-  return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
 }
 
 const onPhone = (): boolean =>
@@ -110,10 +145,15 @@ export const saveSlidePictures = async (
   imageSources?: Record<string, string>,
 ): Promise<'shared' | 'files'> => {
   const ready = copyPhotoOntoEverySlide(doc)
+  const loaded = await storedImageSources(ready, imageSources)
   const files: File[] = []
-  for (let index = 0; index < ready.slides.length; index += 1) {
-    const blob = await renderSlideBlob(ready, index, 'image/png', quality, imageSources)
-    files.push(new File([blob], `${String(index + 1).padStart(2, '0')}.png`, { type: 'image/png' }))
+  try {
+    for (let index = 0; index < ready.slides.length; index += 1) {
+      const blob = await renderSlideBlob(ready, index, 'image/png', quality, loaded.sources)
+      files.push(new File([blob], `${String(index + 1).padStart(2, '0')}.png`, { type: 'image/png' }))
+    }
+  } finally {
+    releaseSources(loaded.created)
   }
   if (typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
     await navigator.share({ files, title: name })

@@ -54,9 +54,7 @@ export const CarouselWizardPage = () => {
     onDrop: (accepted) => setFiles(mode === 'image' ? accepted.slice(0, 1) : accepted.slice(0, 12)),
   })
 
-  useEffect(() => {
-    if (params.get('template')) setMode('template')
-  }, [params])
+  const requestedTemplate = TEMPLATES.some((item) => item.id === params.get('template')) ? params.get('template') ?? '' : ''
 
   useEffect(() => {
     return () => {
@@ -84,8 +82,9 @@ export const CarouselWizardPage = () => {
       allow: (templateId) => canUseTemplate(templateId, entitlements),
       drafts: drafts ?? undefined,
       draftSource,
+      templateId: requestedTemplate,
     })
-  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource])
+  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource, requestedTemplate])
 
   const prepare = async () => {
     if (wantsPhoto && !files.length) {
@@ -240,7 +239,9 @@ export const CarouselWizardPage = () => {
       {step === 2 && mode !== 'blank' && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-muted">
-            По теме «{topic.trim() || 'ваш материал'}». {mode === 'template' ? 'Ваш текст разложен по четырём стилям.' : draftSource === 'model' ? 'Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.' : 'Сеть модели не ответила, текст собран на устройстве по теме и словам.'}
+            По теме «{topic.trim() || 'ваш материал'}». Четыре карточки — разные шаблоны: меняются макет, цвета и шрифт.
+            {requestedTemplate ? ` Первая — «${TEMPLATES.find((item) => item.id === requestedTemplate)?.name}», её вы открыли.` : ''}{' '}
+            {mode === 'template' ? 'Ваш текст разложен по этим шаблонам.' : draftSource === 'model' ? 'Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.' : 'Сеть модели не ответила, текст собран на устройстве обычными фразами.'}
           </p>
           <div className="flex gap-2 overflow-x-auto">
             {FORMATS.filter((item) => item.id !== 'custom').map((item) => (

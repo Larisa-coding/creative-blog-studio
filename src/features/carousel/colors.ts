@@ -60,24 +60,25 @@ export const saturation = (hex: string): number => {
 
 export const contrastText = (hex: string): string => (luminance(hex) > 0.62 ? '#141311' : '#f3eee6')
 
+const linear = (channel: number): number =>
+  channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+
+export const contrastRatio = (first: string, second: string): number => {
+  const a = toRgb(first)
+  const b = toRgb(second)
+  if (!a || !b || a.r === undefined || b.r === undefined || a.g === undefined || b.g === undefined) return 1
+  const left = 0.2126 * linear(a.r) + 0.7152 * linear(a.g) + 0.0722 * linear(a.b ?? 0)
+  const right = 0.2126 * linear(b.r) + 0.7152 * linear(b.g) + 0.0722 * linear(b.b ?? 0)
+  const [high, low] = left > right ? [left, right] : [right, left]
+  return (high + 0.05) / (low + 0.05)
+}
+
+export const readableFill = (fill: string, surface: string): string =>
+  contrastRatio(fill, surface) >= 3 ? fill : contrastText(surface)
+
 export const tintPalette = (base: Palette, swatches: Swatch[]): Palette => {
-  if (swatches.length < 2) return base
-  const scored = swatches.map((swatch) => ({
-    hex: swatch.hex,
-    sat: saturation(swatch.hex),
-    lum: luminance(swatch.hex),
-  }))
-  const accent = [...scored].sort((a, b) => b.sat - a.sat)[0]
-  const dark = [...scored].sort((a, b) => a.lum - b.lum)[0]
-  const light = [...scored].sort((a, b) => b.lum - a.lum)[0]
-  if (!accent || !dark || !light) return base
-  const bg = dark.lum < 0.4 ? dark.hex : light.lum > 0.72 ? light.hex : base.bg
-  return {
-    bg,
-    ink: contrastText(bg),
-    accent: accent.sat > 0.15 ? accent.hex : base.accent,
-    muted: base.muted,
-    paper: light.hex === bg ? base.paper : light.hex,
-    alt: dark.hex === bg ? base.alt : dark.hex,
-  }
+  const accent = [...swatches].sort((a, b) => saturation(b.hex) - saturation(a.hex))[0]
+  if (!accent || saturation(accent.hex) < 0.2) return base
+  if (contrastRatio(accent.hex, base.bg) < 3 || contrastRatio(accent.hex, base.paper) < 3) return base
+  return { ...base, accent: accent.hex }
 }
