@@ -169,7 +169,7 @@ const SceneImage = ({
     if (active) node.cache()
     else node.clearCache()
     node.getLayer()?.batchDraw()
-  }, [image, moving, object.filters])
+  }, [image, moving, object.filters, object.focusX, object.focusY])
   useEffect(() => {
     if (!moving) return
     let frame = 0
@@ -183,7 +183,7 @@ const SceneImage = ({
   if (!image) return null
   const sourceWidth = image instanceof HTMLVideoElement ? image.videoWidth : image.naturalWidth || image.width
   const sourceHeight = image instanceof HTMLVideoElement ? image.videoHeight : image.naturalHeight || image.height
-  const crop = coverCrop(sourceWidth, sourceHeight, object.width, object.height)
+  const crop = coverCrop(sourceWidth, sourceHeight, object.width, object.height, object.focusX ?? 0.5, object.focusY ?? 0.5)
   const filters = [
     object.filters.blur ? Konva.Filters.Blur : null,
     object.filters.brightness ? Konva.Filters.Brighten : null,

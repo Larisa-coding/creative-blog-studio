@@ -17,6 +17,16 @@ describe('photo frames', () => {
     expect(crop && crop.width / crop.height).toBeCloseTo(800 / 400, 5)
   })
 
+  it('keeps the top of a portrait when the focus sits high, and the bottom when it sits low', () => {
+    expect(coverCrop(1000, 2000, 800, 400, 0.5, 0)).toEqual({ x: 0, y: 0, width: 1000, height: 500 })
+    expect(coverCrop(1000, 2000, 800, 400, 0.5, 1)).toEqual({ x: 0, y: 1500, width: 1000, height: 500 })
+  })
+
+  it('slides a landscape crop from the left edge to the right edge', () => {
+    expect(coverCrop(4000, 3000, 800, 1000, 0, 0.5)?.x).toBe(0)
+    expect(coverCrop(4000, 3000, 800, 1000, 1, 0.5)?.x).toBe(1600)
+  })
+
   it('keeps a dragged box inside the slide', () => {
     expect(containBox(-80, 1400, 200, 200, 1080, 1350)).toEqual({
       x: 0,

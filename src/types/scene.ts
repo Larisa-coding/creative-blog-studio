@@ -53,6 +53,8 @@ export type ImageObject = SceneObjectBase & {
   filters: ImageFilters
   shadowColor: string
   shadowBlur: number
+  focusX?: number
+  focusY?: number
 }
 
 export type ShapeObject = SceneObjectBase & {
