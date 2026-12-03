@@ -1,5 +1,18 @@
 import type { ThemeId } from '@/types/reel'
 
+export const INSERT_LABELS: Record<ThemeId, string> = {
+  business: 'Бизнес',
+  work: 'Работа',
+  city: 'Город',
+  tech: 'Технологии',
+  nature: 'Природа',
+  travel: 'Дорога',
+  study: 'Учёба',
+  creative: 'Кадр',
+  daily: 'День',
+  abstract: 'Смысл',
+}
+
 export const drawInsert = (
   context: CanvasRenderingContext2D,
   theme: ThemeId,
@@ -49,8 +62,10 @@ export const drawInsert = (
     context.arc(width / 2 + Math.sin(time) * 30, height / 2, width * 0.16, 0, Math.PI * 2)
     context.stroke()
   }
-  context.fillStyle = '#f3eee6'
-  context.font = `500 ${Math.round(width * 0.035)}px "JetBrains Mono", monospace`
-  context.fillText(theme.toUpperCase(), width * 0.08, height * 0.12)
+  context.fillStyle = '#141311'
+  context.fillRect(width * 0.07, height * 0.08, width * 0.42, height * 0.07)
+  context.fillStyle = '#d6ff3c'
+  context.font = `700 ${Math.round(width * 0.04)}px "Unbounded", sans-serif`
+  context.fillText(INSERT_LABELS[theme], width * 0.09, height * 0.125)
   context.restore()
 }

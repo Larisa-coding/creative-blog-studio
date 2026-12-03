@@ -21,6 +21,18 @@ export const emptyReel = (): ReelDocument => ({
   transcript: null,
   segments: [],
   notes: '',
+  hook: '',
+  endLine: '',
+  look: 'karaoke',
+})
+
+export const normalizeReel = (document: ReelDocument): ReelDocument => ({
+  ...emptyReel(),
+  ...document,
+  voice: { ...defaultVoice(), ...document.voice },
+  hook: document.hook ?? '',
+  endLine: document.endLine ?? '',
+  look: document.look ?? 'karaoke',
 })
 
 export const sourceDuration = (source: ReelSource): number => Math.max(0, source.trimEnd - source.trimStart)

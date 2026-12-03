@@ -105,6 +105,8 @@ export type ReelSource = {
   trimEnd: number
 }
 
+export type ReelLookId = 'karaoke' | 'classic' | 'plate' | 'poster'
+
 export type ReelDocument = {
   version: 1
   aspect: AspectId
@@ -124,6 +126,9 @@ export type ReelDocument = {
   transcript: Transcript | null
   segments: EditSegment[]
   notes: string
+  hook: string
+  endLine: string
+  look: ReelLookId
 }
 
 export const defaultVoice = (): VoiceSettings => ({

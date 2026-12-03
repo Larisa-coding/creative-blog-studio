@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import { getProject, putAsset, renameProject, saveProject } from '@/database/projects'
+import { createProject, getProject, putAsset, renameProject, saveProject } from '@/database/projects'
 import { copyPhotoOntoEverySlide, materialize } from '@/features/carousel/buildDocument'
 import { contrastText } from '@/features/carousel/colors'
 import { TEMPLATES, templateById } from '@/features/carousel/catalog'
@@ -23,7 +23,8 @@ import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effec
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { STICKER_CHOICES } from '@/features/carousel/stickers'
 import { SlideStage } from '@/features/carousel/SlideStage'
-import { moveBlock, sourceToRaw } from '@/features/carousel/splitText'
+import { moveBlock, slideCopy, sourceToRaw } from '@/features/carousel/splitText'
+import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
@@ -35,6 +36,7 @@ import { extractPalette } from '@/features/carousel/colors'
 
 export const CarouselEditorPage = () => {
   const { projectId = '' } = useParams()
+  const navigate = useNavigate()
   const [name, setName] = useState('Карусель')
   const [doc, setDoc] = useState<CarouselDocument | null>(null)
   const [past, setPast] = useState<CarouselDocument[]>([])
@@ -188,6 +190,19 @@ export const CarouselEditorPage = () => {
       })
   }
 
+  const openReel = () => {
+    if (!doc) return
+    const copies = doc.sourceSlides.map((slide) => slideCopy(slide))
+    const hook = copies[0]?.title || name
+    const endLine = copies.at(-1)?.title || hook
+    const notes = copies.map((copy) => [copy.title, copy.body].filter(Boolean).join('. ')).filter(Boolean).join('\n')
+    void createProject({
+      name: `${name} · рилс`,
+      kind: 'reel',
+      document: { ...emptyReel(), hook, endLine, notes },
+    }).then((record) => navigate(`/reels/${record.id}`))
+  }
+
   const addShape = (shape: ShapeObject['shape'], cornerRadius = 0) => {
     add(createShape(doc, shape, cornerRadius))
     setPicker(null)
@@ -313,6 +328,7 @@ export const CarouselEditorPage = () => {
           <Button tone="paper" onClick={savePictures}>Скачать слайды</Button>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
+          <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
         </div>
       </section>
@@ -327,6 +343,7 @@ export const CarouselEditorPage = () => {
           </div>
           <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
+          <Button tone="ghost" className="col-span-2" onClick={openReel}>Сделать рилс</Button>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button tone="ghost" onClick={() => updateSelected({ locked: !selectedObjects[0]?.locked })}>Замок</Button>

@@ -7,18 +7,22 @@ import { bumpUsage, deleteAsset, getAsset, getProject, listAssets, markExported,
 import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
 import { probeMedia, ProbeError } from '@/engines/media/probe'
 import { renderReel } from '@/engines/media/renderReel'
+import { INSERT_LABELS } from '@/engines/rendering/inserts'
 import { analyzeSpeech } from '@/engines/audio/workerClient'
 import { intensityVad } from '@/engines/audio/vad'
 import { readMonoAudio } from '@/engines/media/probe'
 import { GRADES, cssFilterFor } from '@/engines/rendering/grades'
-import { alignPlainText, buildEditSegments, keptSegments, mapOutputTime, moveSegment, outputDuration } from '@/engines/rendering/plan'
+import { alignPlainText, buildEditSegments, estimateWords, keptSegments, mapOutputTime, moveSegment, outputDuration } from '@/engines/rendering/plan'
 import { SUBTITLE_STYLES, layoutSubtitle } from '@/engines/rendering/subtitles'
 import { ASR_MODELS, transcribePcm, type AsrSize } from '@/engines/transcription/transcribe'
+import { draftReelCopy } from '@/features/reels/draftReel'
+import { normalizeReel } from '@/features/reels/document'
+import { applyLook, REEL_LOOKS } from '@/features/reels/looks'
 import { ensureFonts } from '@/services/fonts'
 import { BASIC_GRADES, canUseGrade, canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
-import type { EditSegment, ReelDocument, ReelSource } from '@/types/reel'
+import type { EditSegment, ReelDocument, ReelSource, ThemeId } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
-import { downloadBlob, formatBytes, formatClock, id, localDay, safeFileName } from '@/utils/helpers'
+import { formatBytes, formatClock, id, localDay, safeFileName, saveMediaFile } from '@/utils/helpers'
 import { Button } from '@/components/ui'
 
 const MAX_SOURCE_SECONDS = 6 * 60
@@ -33,6 +37,8 @@ export const ReelsEditorPage = () => {
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [paste, setPaste] = useState('')
+  const [topic, setTopic] = useState('')
+  const [keywords, setKeywords] = useState('')
   const [model, setModel] = useState<AsrSize>('tiny')
   const videoRef = useRef<HTMLVideoElement>(null)
   const job = useJobStore()
@@ -43,8 +49,10 @@ export const ReelsEditorPage = () => {
     void getProject(projectId).then(async (record) => {
       if (!record || record.kind !== 'reel') return
       setName(record.name)
-      const document = record.document as ReelDocument
+      const document = normalizeReel(record.document as ReelDocument)
       setDoc(document)
+      setTopic(document.hook)
+      setPaste(document.notes)
       const assets = await listAssets(projectId)
       const next: Record<string, string> = {}
       for (const source of document.sources) {
@@ -218,6 +226,17 @@ export const ReelsEditorPage = () => {
           }),
         )
       }
+      if (!segments.some((segment) => segment.text.trim()) && doc.notes.trim()) {
+        const aligned = alignPlainText(
+          segments.map((segment) => ({ start: segment.start, end: segment.end })),
+          doc.notes,
+        )
+        segments = segments.map((segment, index) => {
+          const line = aligned[index]
+          if (!line?.text) return segment
+          return { ...segment, text: line.text, words: line.words, kind: 'speech', timing: 'estimated' }
+        })
+      }
       update((current) => ({ ...current, segments }))
       await bumpUsage(localDay())
       job.finish()
@@ -251,6 +270,29 @@ export const ReelsEditorPage = () => {
       toast.success(transcript.timing === 'word' ? 'Есть границы слов' : 'Есть сегменты, границы слов приблизительные')
     } catch (error) {
       job.fail(error instanceof Error ? error.message : 'Распознавание не удалось')
+    }
+  }
+
+  const writeCopy = async () => {
+    if (!doc || job.running) return
+    job.start('Пишем текст ролика', () => undefined)
+    try {
+      const written = await draftReelCopy(topic, keywords)
+      update((current) => {
+        const kept = keptSegments(current.segments)
+        const segments = current.segments.map((segment) => {
+          const index = kept.findIndex((item) => item.id === segment.id)
+          const line = written.lines[index]
+          if (!line) return segment
+          return { ...segment, text: line, words: estimateWords(line, segment.start, segment.end), timing: 'estimated' as const }
+        })
+        return { ...current, hook: written.hook, endLine: written.endLine, notes: written.lines.join('\n'), segments }
+      })
+      setPaste(written.lines.join('\n'))
+      job.finish()
+      toast(written.source === 'model' ? 'Текст ролика написала модель' : 'Сеть модели не ответила, текст собран на устройстве')
+    } catch (error) {
+      job.fail(error instanceof Error ? error.message : 'Текст не собрался')
     }
   }
 
@@ -301,6 +343,8 @@ export const ReelsEditorPage = () => {
         speed: doc.speed,
         voice: doc.voice,
         music,
+        hook: doc.hook,
+        endLine: doc.endLine,
         watermark: entitlements.watermarkVideo,
         quality: mode === 'performance' ? 'high' : 'medium',
         signal: controller.signal,
@@ -309,7 +353,8 @@ export const ReelsEditorPage = () => {
       if (outputUrl) URL.revokeObjectURL(outputUrl)
       const url = URL.createObjectURL(result.blob)
       setOutputUrl(url)
-      downloadBlob(result.blob, safeFileName(name, result.extension))
+      const saved = await saveMediaFile(result.blob, safeFileName(name, result.extension), name)
+      if (saved === 'file') toast('Видео сохраняется на устройство')
       await putAsset({
         id: id(),
         projectId,
@@ -380,15 +425,27 @@ export const ReelsEditorPage = () => {
             <video ref={videoRef} className="h-full w-full object-cover" playsInline />
             <div className="pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center">
               {lines.map((line, index) => (
-                <p key={index} className="text-lg font-bold text-paper" style={{ fontFamily: doc.subtitleStyle.includes('mono') ? 'JetBrains Mono' : 'Unbounded' }}>
-                  {line.words.map((word) => (
-                    <span key={`${word.text}-${word.x}`} style={{ color: word.active ? '#d6ff3c' : '#f3eee6', opacity: word.opacity }}>
-                      {word.text}{' '}
-                    </span>
-                  ))}
+                <p key={index} className="text-lg font-bold" style={{ fontFamily: (SUBTITLE_STYLES.find((style) => style.id === doc.subtitleStyle)?.font ?? 'Manrope') }}>
+                  {line.words.map((word) => {
+                    const style = SUBTITLE_STYLES.find((item) => item.id === doc.subtitleStyle) ?? SUBTITLE_STYLES[0]!
+                    return (
+                      <span key={`${word.text}-${word.x}`} style={{ color: word.active ? style.activeColor : style.color || '#f3eee6', opacity: word.opacity, background: style.background || 'transparent' }}>
+                        {word.text}{' '}
+                      </span>
+                    )
+                  })}
                 </p>
               ))}
             </div>
+            {doc.hook && time < 1.7 && (
+              <p className="pointer-events-none absolute inset-x-4 top-[8%] bg-ink/80 px-3 py-2 text-center font-display text-lg text-paper">{doc.hook}</p>
+            )}
+            {doc.endLine && duration > 0 && duration - time < 2 && (
+              <p className="pointer-events-none absolute inset-x-4 bottom-[22%] bg-ink/80 px-3 py-2 text-center font-display text-lg text-paper">{doc.endLine}</p>
+            )}
+            {hit?.segment.insert && hit.local >= hit.segment.insert.offset && hit.local <= hit.segment.insert.offset + hit.segment.insert.duration && (
+              <p className="pointer-events-none absolute left-3 top-3 bg-acid px-2 py-1 font-mono text-[10px] text-ink">Врезка · {INSERT_LABELS[hit.segment.insert.theme]}</p>
+            )}
             {entitlements.watermarkVideo && <p className="absolute bottom-3 left-3 text-[10px] tracking-widest text-paper">CREATIVE STUDIO</p>}
           </div>
         </div>
@@ -423,6 +480,27 @@ export const ReelsEditorPage = () => {
         )}
       </section>
       <aside className="space-y-3 text-sm">
+        <label className="block">Тема ролика
+          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label="Тема ролика" value={topic} onChange={(event) => setTopic(event.target.value)} />
+        </label>
+        <label className="block">Слова
+          <input className="mt-1 w-full border border-line bg-ink px-2 py-1" aria-label="Слова ролика" value={keywords} onChange={(event) => setKeywords(event.target.value)} />
+        </label>
+        <Button tone="ghost" onClick={() => void writeCopy()}>Написать текст</Button>
+        <div className="grid grid-cols-2 gap-2">
+          {REEL_LOOKS.map((look) => (
+            <button
+              key={look.id}
+              type="button"
+              aria-pressed={doc.look === look.id}
+              className={`border px-2 py-2 text-left text-xs ${doc.look === look.id ? 'border-acid bg-acid text-ink' : 'border-line text-paper'}`}
+              onClick={() => update((current) => applyLook(current, look.id))}
+            >
+              <span className="block font-semibold">{look.name}</span>
+              <span className="mt-1 block">{look.note}</span>
+            </button>
+          ))}
+        </div>
         <label className="block">Формат
           <select className="mt-1 w-full border border-line bg-ink px-2 py-1" value={doc.aspect} aria-label="Формат" onChange={(event) => update((current) => ({ ...current, aspect: event.target.value as ReelDocument['aspect'] }))}>
             <option value="9:16">9:16</option>
@@ -495,6 +573,31 @@ export const ReelsEditorPage = () => {
             <li key={segment.id} className="border border-line p-2 text-xs">
               <p>{formatClock(segment.start)}–{formatClock(segment.end)} · {segment.timing === 'word' ? 'слова точные' : segment.timing === 'estimated' ? 'слова приблизительные' : 'по энергии'}</p>
               <textarea className="mt-1 w-full bg-ink" value={segment.text} aria-label={`Текст фрагмента ${index + 1}`} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
+              <label className="mt-1 block">
+                Врезка
+                <select
+                  className="mt-1 w-full border border-line bg-ink px-1"
+                  aria-label={`Врезка фрагмента ${index + 1}`}
+                  value={segment.insert?.theme ?? ''}
+                  onChange={(event) => {
+                    const theme = event.target.value as ThemeId | ''
+                    update((current) => ({
+                      ...current,
+                      segments: current.segments.map((item) => {
+                        if (item.id !== segment.id) return item
+                        if (!theme) return { ...item, insert: null }
+                        const length = Math.max(0.4, item.end - item.start)
+                        return { ...item, insert: { offset: Math.min(0.6, length * 0.25), duration: Math.min(1.15, length * 0.45), theme } }
+                      }),
+                    }))
+                  }}
+                >
+                  <option value="">Без врезки</option>
+                  {Object.entries(INSERT_LABELS).map(([theme, label]) => (
+                    <option key={theme} value={theme}>{label}</option>
+                  ))}
+                </select>
+              </label>
               <div className="mt-1 flex gap-2">
                 <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, -1) }))}>Выше</button>
                 <button type="button" onClick={() => update((current) => ({ ...current, segments: moveSegment(current.segments, index, 1) }))}>Ниже</button>
