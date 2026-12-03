@@ -1,4 +1,5 @@
 import type { CarouselDocument, SceneObject, ShapeObject, Slide, StickerName, TextObject } from '@/types/scene'
+import { tr } from '@/i18n/locale'
 import { clamp, id } from '@/utils/helpers'
 
 export const patchSlide = (
@@ -64,7 +65,7 @@ export const duplicateObjects = (doc: CarouselDocument, index: number, ids: stri
         .map((object) => {
           const copyId = id()
           created.push(copyId)
-          return { ...object, id: copyId, name: `${object.name} копия`, x: object.x + 24, y: object.y + 24 }
+          return { ...object, id: copyId, name: `${object.name} ${tr('копия', 'copy')}`, x: object.x + 24, y: object.y + 24 }
         }),
     ],
   }))
@@ -116,10 +117,10 @@ const base = (partial: SceneObject): SceneObject => partial
 
 export const createText = (doc: CarouselDocument): TextObject => ({
   id: id(),
-  name: 'Текст',
+  name: tr('Текст', 'Text'),
   type: 'text',
   role: 'free',
-  text: 'Новый текст',
+  text: tr('Новый текст', 'New text'),
   x: doc.width * 0.12,
   y: doc.height * 0.4,
   width: doc.width * 0.76,
@@ -144,17 +145,17 @@ export const createText = (doc: CarouselDocument): TextObject => ({
   shadowOffsetY: 0,
 })
 
-const SHAPE_NAMES: Record<ShapeObject['shape'], string> = {
-  rect: 'Прямоугольник',
-  ellipse: 'Круг',
-  triangle: 'Треугольник',
-  diamond: 'Ромб',
+const shapeName = (shape: ShapeObject['shape']): string => {
+  if (shape === 'ellipse') return tr('Круг', 'Circle')
+  if (shape === 'triangle') return tr('Треугольник', 'Triangle')
+  if (shape === 'diamond') return tr('Ромб', 'Diamond')
+  return tr('Прямоугольник', 'Rectangle')
 }
 
 export const createShape = (doc: CarouselDocument, shape: ShapeObject['shape'], cornerRadius = 0): SceneObject =>
   base({
     id: id(),
-    name: SHAPE_NAMES[shape],
+    name: shapeName(shape),
     type: 'shape',
     shape,
     x: doc.width * 0.2,
@@ -174,7 +175,7 @@ export const createShape = (doc: CarouselDocument, shape: ShapeObject['shape'], 
 
 export const createLine = (doc: CarouselDocument): SceneObject => ({
   id: id(),
-  name: 'Линия',
+  name: tr('Линия', 'Line'),
   type: 'line',
   x: 0,
   y: 0,
@@ -209,7 +210,7 @@ export const createSticker = (doc: CarouselDocument, sticker: StickerName = 'sta
 
 export const createImageObject = (doc: CarouselDocument, assetId: string): SceneObject => ({
   id: id(),
-  name: 'Фото',
+  name: tr('Фото', 'Photo'),
   type: 'image',
   assetId,
   x: doc.width * 0.15,

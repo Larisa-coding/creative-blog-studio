@@ -83,6 +83,7 @@ export const materialize = (input: {
   slides?: Slide[]
   coverPhoto?: boolean
   palette?: Palette | null
+  kicker?: string
 }): CarouselDocument => {
   const imageAssetIds = input.imageAssetIds?.length ? input.imageAssetIds : imageIdsFromSlides(input.slides)
   let template = templateById(input.templateId)
@@ -94,6 +95,7 @@ export const materialize = (input: {
         : template.palette.accent
     template = { ...template, palette: { ...template.palette, accent } }
   }
+  if (input.kicker) template = { ...template, kicker: input.kicker }
   if (imageAssetIds.length) template = withPhotos(template)
   const total = input.sourceSlides.length
   const slides = input.sourceSlides.map((source, index) => {

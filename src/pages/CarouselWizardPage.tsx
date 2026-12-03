@@ -6,6 +6,8 @@ import { TEMPLATES, templateById } from '@/features/carousel/catalog'
 import { buildDocument } from '@/features/carousel/buildDocument'
 import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
+import { FORMAT_EN, useTemplateFace } from '@/i18n/catalogEn'
+import { currentLocale, tr, useLocale, useTr } from '@/i18n/locale'
 import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
@@ -21,19 +23,23 @@ import type { CarouselDocument } from '@/types/scene'
 
 type Prepared = { assetId: string; file: File; kind: 'image' | 'video' }
 
-const modes = [
-  ['text', 'Из темы'],
-  ['image', 'Из фото'],
-  ['images', 'Из нескольких'],
-  ['blank', 'Пустой'],
-  ['template', 'Свой текст'],
-] as const
+const modes = ['text', 'image', 'images', 'blank', 'template'] as const
 
 export const CarouselWizardPage = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [step, setStep] = useState(0)
-  const [mode, setMode] = useState<(typeof modes)[number][0]>('text')
+  const [mode, setMode] = useState<(typeof modes)[number]>('text')
+  const t = useTr()
+  const locale = useLocale()
+  const face = useTemplateFace()
+  const modeLabel = (value: (typeof modes)[number]) => {
+    if (value === 'text') return t('Из темы', 'From a topic')
+    if (value === 'image') return t('Из фото', 'From a photo')
+    if (value === 'images') return t('Из нескольких', 'From several')
+    if (value === 'blank') return t('Пустой', 'Blank')
+    return t('Свой текст', 'Your text')
+  }
   const [topic, setTopic] = useState('')
   const [keywords, setKeywords] = useState('')
   const [raw, setRaw] = useState('')
@@ -52,13 +58,13 @@ export const CarouselWizardPage = () => {
     if (typeof navigator.share === 'function' && navigator.canShare?.({ files: pack })) {
       try {
         await navigator.share({ files: pack, title })
-        toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+        toast.success(tr('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
         return
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return
       }
     }
-    toast.error('Меню сохранения не открылось. Нажмите кнопку ещё раз.')
+    toast.error(tr('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
   }
   const entitlements = entitlementsFor('free')
   const dropzone = useDropzone({
@@ -98,20 +104,21 @@ export const CarouselWizardPage = () => {
       drafts: drafts ?? undefined,
       draftSource,
       templateId: requestedTemplate,
+      locale,
     })
-  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource, requestedTemplate])
+  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource, requestedTemplate, locale])
 
   const prepare = async () => {
     if (wantsPhoto && !files.length) {
-      toast.error('Сначала добавьте фото')
+      toast.error(t('Сначала добавьте фото', 'Add a photo first'))
       return
     }
     if (mode !== 'blank' && mode !== 'template' && !topic.trim() && !keywords.trim()) {
-      toast.error('Напишите тему или несколько слов')
+      toast.error(t('Напишите тему или несколько слов', 'Write a topic or a few words'))
       return
     }
     if (mode === 'template' && !raw.trim()) {
-      toast.error('Вставьте свой текст или вернитесь к режиму «Из темы»')
+      toast.error(t('Вставьте свой текст или вернитесь к режиму «Из темы»', 'Paste your text, or go back to “From a topic”'))
       return
     }
     setBusy(true)
@@ -124,14 +131,14 @@ export const CarouselWizardPage = () => {
         const sniffed = sniffBytes(bytes)
         const video = isVideoKind(sniffed) || file.type.startsWith('video/')
         if (!isImageKind(sniffed) && !video) {
-          toast.error(`${file.name} не похож на фото или видео`)
+          toast.error(t(`${file.name} не похож на фото или видео`, `${file.name} does not look like a photo or a video`))
           return
         }
         if (video) {
           try {
             await assertCarouselVideo(file)
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Видео не подошло')
+            toast.error(error instanceof Error ? error.message : t('Видео не подошло', 'The video did not fit'))
             return
           }
           if (index === 0) {
@@ -157,13 +164,13 @@ export const CarouselWizardPage = () => {
         setDrafts(null)
         setDraftSource(null)
       } else {
-        const written = await draftCarousels(topic, keywords)
+        const written = await draftCarousels(topic, keywords, currentLocale())
         setDrafts(written.texts)
         setDraftSource(written.source)
       }
       setStep(2)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Не удалось прочитать фото')
+      toast.error(error instanceof Error ? error.message : t('Не удалось прочитать фото', 'Could not read the photo'))
     } finally {
       setBusy(false)
     }
@@ -175,15 +182,15 @@ export const CarouselWizardPage = () => {
       width,
       height,
       templateId: TEMPLATES[0]!.id,
-      raw: '# Новый слайд\n\nДобавьте текст.',
+      raw: `# ${t('Новый слайд', 'New slide')}\n\n${t('Добавьте текст.', 'Add text.')}`,
     })
-    const record = await createProject({ name: 'Карусель', kind: 'carousel', document })
+    const record = await createProject({ name: t('Карусель', 'Carousel'), kind: 'carousel', document })
     navigate(`/carousel/${record.id}`)
   }
 
   const openProposal = async (proposal: CarouselProposal) => {
     const record = await createProject({
-      name: topic.trim() || 'Карусель',
+      name: topic.trim() || t('Карусель', 'Carousel'),
       kind: 'carousel',
       document: proposal.document,
     })
@@ -202,18 +209,18 @@ export const CarouselWizardPage = () => {
 
   return (
     <div className="px-4 py-8 md:px-8">
-      <p className="font-mono text-[11px] tracking-[0.18em] text-acid">МАСТЕР / 0{step + 1}</p>
-      <h1 className="font-display text-4xl">{step === 2 ? 'Готовые варианты' : 'Новая карусель'}</h1>
+      <p className="font-mono text-[11px] tracking-[0.18em] text-acid">{t('МАСТЕР', 'WIZARD')} / 0{step + 1}</p>
+      <h1 className="font-display text-4xl">{step === 2 ? t('Готовые варианты', 'Finished options') : t('Новая карусель', 'New carousel')}</h1>
       {step === 0 && (
         <div className="mt-6 grid gap-3 md:grid-cols-5">
-          {modes.map(([value, label]) => (
+          {modes.map((value) => (
             <button
               key={value}
               type="button"
               className={`border px-3 py-6 text-left ${mode === value ? 'border-acid bg-panel' : 'border-line'}`}
               onClick={() => setMode(value)}
             >
-              {label}
+              {modeLabel(value)}
             </button>
           ))}
         </div>
@@ -224,36 +231,36 @@ export const CarouselWizardPage = () => {
             {mode !== 'template' && (
               <>
                 <label className="block space-y-1">
-                  <FieldLabel>Тема</FieldLabel>
-                  <TextInput value={topic} aria-label="Тема" placeholder="Например, утренний кофе" onChange={(event) => setTopic(event.target.value)} />
+                  <FieldLabel>{t('Тема', 'Topic')}</FieldLabel>
+                  <TextInput value={topic} aria-label={t('Тема', 'Topic')} placeholder={t('Например, утренний кофе', 'For example, morning coffee')} onChange={(event) => setTopic(event.target.value)} />
                 </label>
                 <label className="block space-y-1">
-                  <FieldLabel>Слова</FieldLabel>
+                  <FieldLabel>{t('Слова', 'Words')}</FieldLabel>
                   <TextInput
                     value={keywords}
-                    aria-label="Ключевые слова"
-                    placeholder="зерно, пауза, чашка"
+                    aria-label={t('Ключевые слова', 'Keywords')}
+                    placeholder={t('зерно, пауза, чашка', 'bean, pause, cup')}
                     onChange={(event) => setKeywords(event.target.value)}
                   />
                 </label>
                 <p className="text-xs text-muted">
-                  Текст по теме пишет бесплатная модель. На сервер уходят только тема и слова. Фото остаётся на телефоне. Если сеть недоступна, текст соберётся на устройстве.
+                  {t('Текст по теме пишет бесплатная модель. На сервер уходят только тема и слова. Фото остаётся на телефоне. Если сеть недоступна, текст соберётся на устройстве.', 'A free model writes the copy from the topic. Only the topic and the words leave the phone. The photo stays on the device. If the network is down, the text is written on the device.')}
                 </p>
               </>
             )}
             {mode === 'template' && (
               <div>
-                <TextArea value={raw} onChange={(event) => setRaw(event.target.value)} rows={14} aria-label="Исходный текст" />
-                <p className="mt-2 text-xs text-muted"># заголовок, ## подзаголовок, - список, &gt; цитата, --- разрыв слайда.</p>
+                <TextArea value={raw} onChange={(event) => setRaw(event.target.value)} rows={14} aria-label={t('Исходный текст', 'Source text')} />
+                <p className="mt-2 text-xs text-muted">{t('# заголовок, ## подзаголовок, - список, > цитата, --- разрыв слайда.', '# headline, ## subhead, - list, > quote, --- slide break.')}</p>
               </div>
             )}
           </div>
           {wantsPhoto && (
             <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8">
-              <p>Перетащите {mode === 'image' ? 'фото или короткое видео' : 'фото и короткие видео'} или откройте галерею кнопкой. Видео играет в кадре без звука, а скачанный слайд сохраняется роликом, его можно выложить.</p>
+              <p>{t('Перетащите', 'Drop')} {mode === 'image' ? t('фото или короткое видео', 'a photo or a short video') : t('фото и короткие видео', 'photos and short videos')} {t('или откройте галерею кнопкой. Видео играет в кадре без звука, а скачанный слайд сохраняется роликом, его можно выложить.', 'or open the gallery with the button. Video plays in the frame without sound, and a downloaded slide is saved as a clip you can post.')}</p>
               <div className="mt-4">
                 <FilePick
-                  label={mode === 'image' ? 'Добавить фото или видео' : 'Добавить фото или видео из галереи'}
+                  label={mode === 'image' ? t('Добавить фото или видео', 'Add a photo or video') : t('Добавить фото или видео из галереи', 'Add photos or videos from the gallery')}
                   accept="image/*,video/mp4,video/webm,video/quicktime,video/*"
                   multiple={mode === 'images'}
                   onFiles={(picked) => setFiles(mode === 'image' ? picked.slice(0, 1) : picked.slice(0, 12))}
@@ -268,13 +275,13 @@ export const CarouselWizardPage = () => {
           )}
         </div>
       )}
-      {step === 1 && mode === 'blank' && <p className="mt-6 max-w-lg text-sm text-muted">Пустой холст без текста и фото. Автосборку можно запустить из других режимов.</p>}
+      {step === 1 && mode === 'blank' && <p className="mt-6 max-w-lg text-sm text-muted">{t('Пустой холст без текста и фото. Автосборку можно запустить из других режимов.', 'An empty canvas with no text and no photo. Auto-build is available from the other modes.')}</p>}
       {step === 2 && mode !== 'blank' && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-muted">
-            По теме «{topic.trim() || 'ваш материал'}». Четыре карточки — разные шаблоны: меняются макет, цвета и шрифт.
-            {requestedTemplate ? ` Первая — «${TEMPLATES.find((item) => item.id === requestedTemplate)?.name}», её вы открыли.` : ''}{' '}
-            {mode === 'template' ? 'Ваш текст разложен по этим шаблонам.' : draftSource === 'model' ? 'Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.' : 'Сеть модели не ответила, текст собран на устройстве обычными фразами.'}
+            {t('По теме', 'On the topic')} «{topic.trim() || t('ваш материал', 'your material')}». {t('Четыре карточки — разные шаблоны: меняются макет, цвета и шрифт.', 'Four cards, different templates: layout, colors, and type change.')}
+            {requestedTemplate ? ` ${t('Первая —', 'The first is')} «${face(TEMPLATES.find((item) => item.id === requestedTemplate) ?? TEMPLATES[0]!).name}», ${t('её вы открыли.', 'the one you opened.')}` : ''}{' '}
+            {mode === 'template' ? t('Ваш текст разложен по этим шаблонам.', 'Your text is laid out on these templates.') : draftSource === 'model' ? t('Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.', 'A free model wrote the text. Only the topic and the words left the phone. The photo stayed.') : t('Сеть модели не ответила, текст собран на устройстве обычными фразами.', 'The model network did not answer, so the text was written on the device in plain sentences.')}
           </p>
           <div className="flex gap-2 overflow-x-auto">
             {FORMATS.filter((item) => item.id !== 'custom').map((item) => (
@@ -284,7 +291,7 @@ export const CarouselWizardPage = () => {
                 className={`shrink-0 border px-3 py-2 text-left text-sm ${formatId === item.id ? 'border-acid' : 'border-line'}`}
                 onClick={() => setFormatId(item.id)}
               >
-                {item.label}
+                {t(item.label, FORMAT_EN[item.id] ?? item.label)}
               </button>
             ))}
           </div>
@@ -293,26 +300,26 @@ export const CarouselWizardPage = () => {
               <article key={proposal.id} className="border border-line bg-graphite p-3">
                 <ProposalPreview document={proposal.document} imageSources={urls} />
                 <p className="mt-3 font-display text-lg">{proposal.name}</p>
-                <p className="text-xs leading-snug text-paper-dim">{templateById(proposal.templateId).blurb}</p>
+                <p className="text-xs leading-snug text-paper-dim">{face(templateById(proposal.templateId)).blurb}</p>
                 <p className="text-[11px] text-muted">{proposal.note}</p>
-                <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось открыть'))}>
-                  Править эту
+                <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : t('Не удалось открыть', 'Could not open')))}>
+                  {t('Править эту', 'Edit this one')}
                 </Button>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Button tone="ghost" onClick={() => void saveProposalPdf(proposal, urls)}>Скачать PDF</Button>
+                  <Button tone="ghost" onClick={() => void saveProposalPdf(proposal, urls)}>{t('Скачать PDF', 'Download PDF')}</Button>
                   <div className="lg:hidden">
                     <Button tone="ghost" className="w-full" onClick={() => void saveProposalPictures(proposal, urls, (ready) => setPacks((current) => ({ ...current, [proposal.id]: ready })))}>
-                      Скачать слайды
+                      {t('Скачать слайды', 'Download slides')}
                     </Button>
                   </div>
                   <div className="hidden lg:block">
                     <Button tone="ghost" className="w-full" onClick={() => void saveProposal(proposal, 'zip', urls)}>
-                      Скачать слайды
+                      {t('Скачать слайды', 'Download slides')}
                     </Button>
                   </div>
                 </div>
                 {packs[proposal.id] && (
-                  <Button className="mt-2 w-full" onClick={() => void shareReady(packs[proposal.id] ?? [], proposal.name)}>Сохранить в галерею</Button>
+                  <Button className="mt-2 w-full" onClick={() => void shareReady(packs[proposal.id] ?? [], proposal.name)}>{t('Сохранить в галерею', 'Save to gallery')}</Button>
                 )}
               </article>
             ))}
@@ -322,18 +329,18 @@ export const CarouselWizardPage = () => {
       <div className="mt-8 flex gap-2">
         {step > 0 && (
           <Button tone="ghost" onClick={() => setStep((value) => value - 1)}>
-            Назад
+            {t('Назад', 'Back')}
           </Button>
         )}
-        {step === 0 && <Button onClick={() => setStep(1)}>Дальше</Button>}
+        {step === 0 && <Button onClick={() => setStep(1)}>{t('Дальше', 'Next')}</Button>}
         {step === 1 && mode === 'blank' && (
-          <Button onClick={() => void openBlank().catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось создать'))}>
-            Пустой холст
+          <Button onClick={() => void openBlank().catch((error: unknown) => toast.error(error instanceof Error ? error.message : t('Не удалось создать', 'Could not create')))}>
+            {t('Пустой холст', 'Empty canvas')}
           </Button>
         )}
         {step === 1 && mode !== 'blank' && (
           <Button disabled={busy} onClick={() => void prepare()}>
-            {busy ? 'Пишем текст…' : 'Собрать варианты'}
+            {busy ? t('Пишем текст…', 'Writing the text…') : t('Собрать варианты', 'Build options')}
           </Button>
         )}
       </div>
@@ -344,10 +351,10 @@ export const CarouselWizardPage = () => {
 const saveProposalPdf = async (proposal: CarouselProposal, imageSources: Record<string, string>) => {
   try {
     const mode = await savePdf(proposal.document, 0.9, proposal.name, imageSources)
-    if (mode === 'files') toast('PDF сохраняется на телефон')
+    if (mode === 'files') toast(tr('PDF сохраняется на телефон', 'The PDF is saving to the phone'))
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+    toast.error(error instanceof Error ? error.message : tr('Не удалось скачать', 'Could not download'))
   }
 }
 
@@ -364,15 +371,15 @@ const saveProposalPictures = async (
     const moving = saved.files.some((file) => file.type.startsWith('video/'))
     if (saved.mode === 'needs-tap') {
       onReady?.(saved.files)
-      toast('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».')
+      toast(tr('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is ready. Tap “Save to gallery” and choose “Save Video”.'))
       return
     }
-    if (saved.mode === 'files') toast(moving ? 'Ролик сохраняется на устройство' : 'Слайды сохраняются картинками по очереди')
-    if (saved.mode === 'shared' && moving) toast.success('Если в меню было «Сохранить видео», ролик уже в галерее.')
+    if (saved.mode === 'files') toast(moving ? tr('Ролик сохраняется на устройство', 'The clip is saving to the device') : tr('Слайды сохраняются картинками по очереди', 'Slides are saving as pictures, one by one'))
+    if (saved.mode === 'shared' && moving) toast.success(tr('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
   } catch (error) {
     toast.dismiss('carousel-motion')
     if (error instanceof DOMException && error.name === 'AbortError') return
-    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+    toast.error(error instanceof Error ? error.message : tr('Не удалось скачать', 'Could not download'))
   }
 }
 
@@ -381,7 +388,7 @@ const saveProposal = async (proposal: CarouselProposal, kind: 'pdf' | 'zip', ima
     const file = await exportCarousel(proposal.document, kind, 0.9, undefined, imageSources)
     downloadBlob(file.blob, safeFileName(proposal.name, file.extension))
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+    toast.error(error instanceof Error ? error.message : tr('Не удалось скачать', 'Could not download'))
   }
 }
 

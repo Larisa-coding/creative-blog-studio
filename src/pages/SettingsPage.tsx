@@ -3,6 +3,7 @@ import { getSettings, saveSettings, storageEstimate } from '@/database/projects'
 import type { AppSettings } from '@/types/project'
 import { Button } from '@/components/ui'
 import { PRICE_NOTES } from '@/features/subscription/entitlements'
+import { useTr } from '@/i18n/locale'
 import { formatBytes } from '@/utils/helpers'
 
 export const SettingsPage = () => {
@@ -22,6 +23,7 @@ export const SettingsPage = () => {
   }
 
   const ratio = storage && storage.quota ? storage.usage / storage.quota : 0
+  const t = useTr()
 
   const checkCloudflare = () => {
     setChecking(true)
@@ -29,67 +31,67 @@ export const SettingsPage = () => {
     void fetch('/api/cloudflare/status')
       .then(async (response) => {
         const payload = (await response.json()) as { ok?: boolean; error?: string; model?: string }
-        if (payload.ok) setCloudflare(`Токен принят. Модель ${payload.model ?? 'Workers AI'} доступна.`)
-        else setCloudflare(payload.error || 'Проверка не прошла')
+        if (payload.ok) setCloudflare(t(`Токен принят. Модель ${payload.model ?? 'Workers AI'} доступна.`, `Token accepted. Model ${payload.model ?? 'Workers AI'} is available.`))
+        else setCloudflare(payload.error || t('Проверка не прошла', 'The check failed'))
       })
-      .catch(() => setCloudflare('Сервер проверки не ответил'))
+      .catch(() => setCloudflare(t('Сервер проверки не ответил', 'The check server did not answer')))
       .finally(() => setChecking(false))
   }
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-0 md:py-12">
-      <p className="font-mono text-[11px] tracking-[0.18em] text-acid">НАСТРОЙКИ</p>
-      <h1 className="font-display text-4xl">Студия на этом устройстве</h1>
+      <p className="font-mono text-[11px] tracking-[0.18em] text-acid">{t('НАСТРОЙКИ', 'SETTINGS')}</p>
+      <h1 className="font-display text-4xl">{t('Студия на этом устройстве', 'Studio on this device')}</h1>
       <section className="mt-8 border border-line p-4">
-        <h2 className="font-display text-xl">Режим обработки</h2>
+        <h2 className="font-display text-xl">{t('Режим обработки', 'Processing mode')}</h2>
         <p className="mt-2 text-sm text-muted">
-          Авто смотрит на WebCodecs и WebGPU. Совместимость снижает разрешение экспорта до 720p.
+          {t('Авто смотрит на WebCodecs и WebGPU. Совместимость снижает разрешение экспорта до 720p.', 'Auto looks at WebCodecs and WebGPU. Compatibility lowers export to 720p.')}
         </p>
         <select
           className="mt-4 border border-line bg-ink px-3 py-2"
           value={settings.performanceMode}
-          aria-label="Режим обработки"
+          aria-label={t('Режим обработки', 'Processing mode')}
           onChange={(event) => update({ performanceMode: event.target.value as AppSettings['performanceMode'] })}
         >
-          <option value="auto">Авто</option>
+          <option value="auto">{t('Авто', 'Auto')}</option>
           <option value="performance">Performance</option>
           <option value="balanced">Balanced</option>
           <option value="compatibility">Compatibility</option>
         </select>
       </section>
       <section className="mt-4 border border-line p-4">
-        <h2 className="font-display text-xl">Хранилище</h2>
+        <h2 className="font-display text-xl">{t('Хранилище', 'Storage')}</h2>
         <p className="mt-2 text-sm">
-          {storage ? `${formatBytes(storage.usage)} из примерно ${formatBytes(storage.quota)}` : 'Оценка недоступна'}
+          {storage ? `${formatBytes(storage.usage)} ${t('из примерно', 'of about')} ${formatBytes(storage.quota)}` : t('Оценка недоступна', 'Estimate unavailable')}
         </p>
         <div className="mt-3 h-2 bg-panel">
           <div className="h-full bg-acid" style={{ width: `${Math.min(100, ratio * 100)}%` }} />
         </div>
-        {ratio > 0.8 && <p className="mt-2 text-sm text-signal">Место заканчивается. Удалите проекты или скачайте архивы.</p>}
+        {ratio > 0.8 && <p className="mt-2 text-sm text-signal">{t('Место заканчивается. Удалите проекты или скачайте архивы.', 'Space is running out. Delete projects or download archives.')}</p>}
         <p className="mt-3 text-sm text-muted">
-          IndexedDB не гарантирует сохранность. Браузер может стереть данные. Держите копии важных проектов.
+          {t('IndexedDB не гарантирует сохранность. Браузер может стереть данные. Держите копии важных проектов.', 'IndexedDB does not guarantee storage. The browser can erase the data. Keep copies of important projects.')}
         </p>
       </section>
       <section className="mt-4 border border-line p-4">
         <h2 className="font-display text-xl">Cloudflare</h2>
         <p className="mt-2 text-sm text-muted">
-          Проверка спрашивает Workers AI с сервера. Токен в браузер не приходит. Расход нейронов смотри в панели Cloudflare, раздел Workers AI, график Usage. Сутки сбрасываются в 08:00 по Иркутску.
+          {t('Проверка спрашивает Workers AI с сервера. Токен в браузер не приходит. Расход нейронов смотри в панели Cloudflare, раздел Workers AI, график Usage. Сутки сбрасываются в 08:00 по Иркутску.', 'The check asks Workers AI from the server. The token never reaches the browser. Neuron use is in the Cloudflare dashboard, Workers AI, the Usage chart. The day resets at 08:00 Irkutsk time.')}
         </p>
         <Button className="mt-4" disabled={checking} onClick={checkCloudflare}>
-          {checking ? 'Проверяем…' : 'Проверить токен'}
+          {checking ? t('Проверяем…', 'Checking…') : t('Проверить токен', 'Check token')}
         </Button>
         {cloudflare && <p className="mt-3 text-sm">{cloudflare}</p>}
       </section>
       <section className="mt-4 border border-line p-4">
-        <h2 className="font-display text-xl">Тариф</h2>
-        <p className="mt-2 text-sm">Сейчас активен бесплатный тариф. PRO не включается локальным флагом.</p>
+        <h2 className="font-display text-xl">{t('Тариф', 'Plan')}</h2>
+        <p className="mt-2 text-sm">{t('Сейчас активен бесплатный тариф. PRO не включается локальным флагом.', 'The free plan is active. PRO is not turned on by a local flag.')}</p>
         <ul className="mt-3 space-y-1 text-sm text-paper-dim">
-          <li>Бесплатно: часть шаблонов, базовые субтитры и цветокор, один автомонтаж в день, знак на видео.</li>
-          <li>PRO, когда появится проверка оплаты: полный каталог, экспорт без знака, больше лимитов.</li>
-          <li>{PRICE_NOTES.monthly}</li>
-          <li>{PRICE_NOTES.yearly}</li>
+          <li>{t('Бесплатно: часть шаблонов, базовые субтитры и цветокор, один автомонтаж в день, знак на видео.', 'Free: some templates, basic subtitles and color, one auto-edit a day, a mark on the video.')}</li>
+          <li>{t('PRO, когда появится проверка оплаты: полный каталог, экспорт без знака, больше лимитов.', 'PRO, once payment can be checked: the full catalog, export without the mark, higher limits.')}</li>
+          <li>{t(PRICE_NOTES.monthly, '990 ₽ / month — a guess, not an offer')}</li>
+          <li>{t(PRICE_NOTES.yearly, '6 990 ₽ / year — a guess, not an offer')}</li>
         </ul>
-        <p className="mt-3 text-sm text-muted">Кнопки покупки нет: без серверной проверки оплаты она была бы фиктивной.</p>
+        <p className="mt-3 text-sm text-muted">{t('Кнопки покупки нет: без серверной проверки оплаты она была бы фиктивной.', 'There is no buy button: without a server payment check it would be fake.')}</p>
       </section>
     </div>
   )

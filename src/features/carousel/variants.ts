@@ -1,4 +1,7 @@
 import { templateById, TEMPLATES } from '@/features/carousel/catalog'
+import { writeCarouselEn } from '@/features/carousel/copywriteEn'
+import { ANGLE_EN, TEMPLATE_EN } from '@/i18n/catalogEn'
+import type { Locale } from '@/i18n/locale'
 import { tintPalette, type Swatch } from '@/features/carousel/colors'
 import { COPY_ANGLES, writeCarousel, type CopyAngle } from '@/features/carousel/copywrite'
 import type { DraftSource } from '@/features/carousel/draftText'
@@ -45,15 +48,18 @@ export const proposeCarousels = (input: {
   drafts?: string[]
   draftSource?: DraftSource | null
   templateId?: string
+  locale?: Locale
 }): CarouselProposal[] => {
   const chosen = variedTemplates(input.templateId, input.allow)
   const custom = input.ownText.trim()
   return chosen.map((templateId, index) => {
     const template = templateById(templateId)
     const angle = COPY_ANGLES[index % COPY_ANGLES.length] ?? 'hook'
-    const raw = custom || input.drafts?.[index] || writeCarousel(input.topic, input.keywords, angle)
+    const locale = input.locale ?? 'ru'
+    const raw = custom || input.drafts?.[index] || (locale === 'en' ? writeCarouselEn(input.topic, input.keywords, angle) : writeCarousel(input.topic, input.keywords, angle))
     const palette = input.swatches.length ? tintPalette(template.palette, input.swatches) : null
     const sourceSlides = packBlocks(parseSource(raw), charBudget(input.width, input.height, template.density))
+    const face = locale === 'en' ? TEMPLATE_EN[templateId] : undefined
     const document = materialize({
       formatId: input.formatId,
       width: input.width,
@@ -64,13 +70,18 @@ export const proposeCarousels = (input: {
       imageAssetIds: input.imageAssetIds,
       coverPhoto: input.imageAssetIds.length > 0,
       palette,
+      kicker: face?.kicker,
     })
     return {
       id: `${templateId}-${angle}`,
       templateId,
-      name: template.name,
+      name: face?.name ?? template.name,
       angle,
-      note: custom ? 'Ваш текст' : input.draftSource === 'model' ? `${angleLabel(angle)} · нейросеть` : `${angleLabel(angle)} · на устройстве`,
+      note: custom
+        ? locale === 'en' ? 'Your text' : 'Ваш текст'
+        : input.draftSource === 'model'
+          ? `${locale === 'en' ? ANGLE_EN[angle] : angleLabel(angle)} · ${locale === 'en' ? 'model' : 'нейросеть'}`
+          : `${locale === 'en' ? ANGLE_EN[angle] : angleLabel(angle)} · ${locale === 'en' ? 'on device' : 'на устройстве'}`,
       document,
     }
   })

@@ -6,6 +6,7 @@ import {
   type InputAudioTrack,
   type InputVideoTrack,
 } from 'mediabunny'
+import { tr } from '@/i18n/locale'
 import { sniffBytes } from '@/utils/sniff'
 
 export type ProbeResult = {
@@ -26,14 +27,14 @@ export const probeMedia = async (file: Blob): Promise<ProbeResult> => {
   const head = new Uint8Array(await file.slice(0, 64).arrayBuffer())
   const kind = sniffBytes(head)
   if (kind === 'png' || kind === 'jpeg' || kind === 'gif' || kind === 'webp' || kind === 'ttf' || kind === 'otf') {
-    throw new ProbeError('Это не видеофайл. Проверьте формат.')
+    throw new ProbeError(tr('Это не видеофайл. Проверьте формат.', 'This is not a video file. Check the format.'))
   }
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) })
   try {
     const duration = await input.computeDuration()
     const video = await input.getPrimaryVideoTrack()
     const audio = await input.getPrimaryAudioTrack()
-    if (!video) throw new ProbeError('В файле нет видеодорожки.')
+    if (!video) throw new ProbeError(tr('В файле нет видеодорожки.', 'The file has no video track.'))
     const [videoCodec, audioCodec, canDecodeVideo, canDecodeAudio] = await Promise.all([
       video.getCodec(),
       audio ? audio.getCodec() : Promise.resolve(null),
@@ -42,7 +43,10 @@ export const probeMedia = async (file: Blob): Promise<ProbeResult> => {
     ])
     if (!canDecodeVideo) {
       throw new ProbeError(
-        `Браузер не декодирует видеокодек ${videoCodec ?? 'unknown'}. Нужен MP4 (H.264) или WebM, который открывается в этом браузере.`,
+        tr(
+          `Браузер не декодирует видеокодек ${videoCodec ?? 'unknown'}. Нужен MP4 (H.264) или WebM, который открывается в этом браузере.`,
+          `This browser cannot decode video codec ${videoCodec ?? 'unknown'}. Use an MP4 (H.264) or WebM that opens here.`,
+        ),
       )
     }
     return {
@@ -58,7 +62,7 @@ export const probeMedia = async (file: Blob): Promise<ProbeResult> => {
     }
   } catch (error) {
     if (error instanceof ProbeError) throw error
-    throw new ProbeError('Файл не читается как видео. Формат не поддерживается этим браузером.')
+    throw new ProbeError(tr('Файл не читается как видео. Формат не поддерживается этим браузером.', 'The file cannot be read as video. This browser does not support the format.'))
   } finally {
     input.dispose()
   }
@@ -129,7 +133,7 @@ export const openVideoTrack = async (
   const video = await input.getPrimaryVideoTrack()
   if (!video) {
     input.dispose()
-    throw new ProbeError('В файле нет видеодорожки.')
+    throw new ProbeError(tr('В файле нет видеодорожки.', 'The file has no video track.'))
   }
   const audio = await input.getPrimaryAudioTrack()
   return { input, video, audio }
