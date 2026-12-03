@@ -16,6 +16,25 @@ export const replaceObject = (doc: CarouselDocument, index: number, object: Scen
     objects: slide.objects.map((item) => (item.id === object.id ? object : item)),
   }))
 
+export const replaceImageAsset = (doc: CarouselDocument, objectId: string, nextAssetId: string): CarouselDocument => {
+  const current = doc.slides.flatMap((slide) => slide.objects).find((object) => object.id === objectId)
+  if (!current || current.type !== 'image' || !nextAssetId) return doc
+  const previous = current.assetId
+  return {
+    ...doc,
+    slides: doc.slides.map((slide) => ({
+      ...slide,
+      objects: slide.objects.map((object) => {
+        if (object.type !== 'image') return object
+        const sameFrame = object.id === objectId
+        const samePhoto = Boolean(previous) && object.assetId === previous
+        if (!sameFrame && !samePhoto) return object
+        return { ...object, assetId: nextAssetId }
+      }),
+    })),
+  }
+}
+
 export const removeObjects = (doc: CarouselDocument, index: number, ids: string[]): CarouselDocument =>
   patchSlide(doc, index, (slide) => ({
     ...slide,

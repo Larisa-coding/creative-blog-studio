@@ -26,6 +26,7 @@ type SlideStageProps = {
   onReady?: () => void
   onSelect?: (ids: string[]) => void
   onChange?: (object: SceneObject, commit: boolean) => void
+  onReplaceImage?: (objectId: string) => void
   onZoomPan?: (zoom: number, pan: { x: number; y: number }) => void
 }
 
@@ -128,9 +129,13 @@ const placedFromCenter = (object: SceneObject): boolean =>
 
 type NodeEvents = {
   onMouseDown: (event: Konva.KonvaEventObject<MouseEvent>) => void
+  onDragStart?: (event: Konva.KonvaEventObject<DragEvent>) => void
   onDragMove: (event: Konva.KonvaEventObject<DragEvent>) => void
   onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => void
   onTransformEnd: (event: Konva.KonvaEventObject<Event>) => void
+  onTap?: (event: Konva.KonvaEventObject<Event>) => void
+  onMouseEnter?: (event: Konva.KonvaEventObject<MouseEvent>) => void
+  onMouseLeave?: (event: Konva.KonvaEventObject<MouseEvent>) => void
 }
 
 const SceneImage = ({
@@ -274,6 +279,7 @@ export const SlideStage = ({
   onReady,
   onSelect,
   onChange,
+  onReplaceImage,
   onZoomPan,
 }: SlideStageProps) => {
   const transformer = useRef<Konva.Transformer>(null)
@@ -453,11 +459,36 @@ export const SlideStage = ({
           }
           if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} />
           if (object.type === 'image') {
+            const replace =
+              mode === 'edit' && onReplaceImage
+                ? {
+                    onTap: (event: Konva.KonvaEventObject<Event>) => {
+                      const node = event.target
+                      const moved = Math.hypot(node.x() - object.x, node.y() - object.y) > 3
+                      if (moved) return
+                      onReplaceImage(object.id)
+                    },
+                    onClick: (event: Konva.KonvaEventObject<MouseEvent>) => {
+                      const node = event.target
+                      const moved = Math.hypot(node.x() - object.x, node.y() - object.y) > 3
+                      if (moved) return
+                      onReplaceImage(object.id)
+                    },
+                    onMouseEnter: (event: Konva.KonvaEventObject<MouseEvent>) => {
+                      const stage = event.target.getStage()
+                      if (stage) stage.container().style.cursor = 'pointer'
+                    },
+                    onMouseLeave: (event: Konva.KonvaEventObject<MouseEvent>) => {
+                      const stage = event.target.getStage()
+                      if (stage) stage.container().style.cursor = ''
+                    },
+                  }
+                : null
             return (
               <SceneImage
                 key={object.id}
                 object={object}
-                events={common}
+                events={replace ? { ...common, ...replace } : common}
                 directSrc={imageSources?.[object.assetId]}
                 mediaKey={mediaKey}
                 onSettle={markImage}
