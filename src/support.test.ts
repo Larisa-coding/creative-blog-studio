@@ -31,6 +31,8 @@ describe('support modules', () => {
   it('sniffs file headers instead of names', () => {
     expect(sniffBytes(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]))).toBe('png')
     expect(sniffBytes(Uint8Array.from([0xff, 0xd8, 0xff]))).toBe('jpeg')
+    expect(sniffBytes(Uint8Array.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0, 0, 0, 0]))).toBe('mp4')
+    expect(sniffBytes(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3]))).toBe('webm')
   })
 
   it('reduces a quiet noise floor without deleting the signal', () => {

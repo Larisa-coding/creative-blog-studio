@@ -3,6 +3,7 @@ import Konva from 'konva'
 import { Ellipse, Image as KonvaImage, Layer, Line, Path, Rect, Stage, Text, Transformer } from 'react-konva'
 import { getAsset } from '@/database/projects'
 import { containBox, coverCrop } from '@/features/carousel/fitImage'
+import { blobIsVideo } from '@/features/carousel/videoClip'
 import { STICKER_PATHS } from '@/features/carousel/stickers'
 import { clamp } from '@/utils/helpers'
 import { textureCanvas } from '@/features/carousel/textures'
@@ -29,8 +30,26 @@ type SlideStageProps = {
 
 type ImageStatus = 'idle' | 'loading' | 'ready' | 'error'
 
+const mountClip = (video: HTMLVideoElement, src: string) => {
+  video.muted = true
+  video.defaultMuted = true
+  video.volume = 0
+  video.loop = true
+  video.playsInline = true
+  video.autoplay = true
+  video.preload = 'auto'
+  video.controls = false
+  video.setAttribute('muted', '')
+  video.setAttribute('playsinline', '')
+  video.tabIndex = -1
+  video.setAttribute('aria-hidden', 'true')
+  video.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none'
+  document.body.append(video)
+  video.src = src
+}
+
 const useHtmlImage = (assetId: string | null, directSrc?: string) => {
-  const [image, setImage] = useState<HTMLImageElement | null>(null)
+  const [image, setImage] = useState<HTMLImageElement | HTMLVideoElement | null>(null)
   const [status, setStatus] = useState<ImageStatus>('idle')
   useEffect(() => {
     if (!assetId && !directSrc) {
@@ -39,50 +58,64 @@ const useHtmlImage = (assetId: string | null, directSrc?: string) => {
       return
     }
     let cancelled = false
-    let url = ''
-    const apply = (src: string, revoke: boolean) => {
+    let ownedUrl = ''
+    let video: HTMLVideoElement | null = null
+    const fail = () => {
+      if (cancelled) return
+      setImage(null)
+      setStatus('error')
+    }
+    const applyImage = (src: string) => {
       const element = new window.Image()
       element.onload = () => {
         if (cancelled) return
         setImage(element)
         setStatus('ready')
       }
-      element.onerror = () => {
-        if (cancelled) return
-        setImage(null)
-        setStatus('error')
-      }
+      element.onerror = fail
       element.src = src
-      if (revoke) url = src
+    }
+    const applyVideo = (src: string) => {
+      const element = document.createElement('video')
+      video = element
+      mountClip(element, src)
+      element.onloadeddata = () => {
+        if (cancelled) return
+        void element.play().catch(() => undefined)
+        setImage(element)
+        setStatus('ready')
+      }
+      element.onerror = fail
     }
     setImage(null)
     setStatus('loading')
-    if (directSrc) {
-      apply(directSrc, false)
-      return () => {
-        cancelled = true
-      }
-    }
-    if (!assetId) return
-    void getAsset(assetId)
-      .then((asset) => {
+    void (async () => {
+      try {
+        const blob = directSrc ? await fetch(directSrc).then((response) => response.blob()) : (await getAsset(assetId ?? ''))?.blob
         if (cancelled) return
-        if (!asset) {
-          setImage(null)
-          setStatus('error')
+        if (!blob) {
+          fail()
           return
         }
-        apply(URL.createObjectURL(asset.blob), true)
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setImage(null)
-          setStatus('error')
-        }
-      })
+        const src = directSrc || URL.createObjectURL(blob)
+        if (!directSrc) ownedUrl = src
+        const head = new Uint8Array(await blob.slice(0, 32).arrayBuffer())
+        if (cancelled) return
+        if (blobIsVideo(blob, head)) applyVideo(src)
+        else applyImage(src)
+      } catch {
+        fail()
+      }
+    })()
     return () => {
       cancelled = true
-      if (url) URL.revokeObjectURL(url)
+      if (video) {
+        video.pause()
+        video.removeAttribute('src')
+        video.load()
+        video.remove()
+      }
+      if (ownedUrl) URL.revokeObjectURL(ownedUrl)
     }
   }, [assetId, directSrc])
   return { image, status }
@@ -114,9 +147,10 @@ const SceneImage = ({
   useEffect(() => {
     if (status === 'ready' || status === 'error') onSettle?.(object.id)
   }, [object.id, onSettle, status])
+  const moving = image instanceof HTMLVideoElement
   useEffect(() => {
     const node = ref.current
-    if (!node || !image) return
+    if (!node || !image || moving) return
     const active =
       object.filters.blur ||
       object.filters.brightness ||
@@ -126,14 +160,21 @@ const SceneImage = ({
     if (active) node.cache()
     else node.clearCache()
     node.getLayer()?.batchDraw()
-  }, [image, object.filters])
+  }, [image, moving, object.filters])
+  useEffect(() => {
+    if (!moving) return
+    let frame = 0
+    const draw = () => {
+      ref.current?.getLayer()?.batchDraw()
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [moving, image])
   if (!image) return null
-  const crop = coverCrop(
-    image.naturalWidth || image.width,
-    image.naturalHeight || image.height,
-    object.width,
-    object.height,
-  )
+  const sourceWidth = image instanceof HTMLVideoElement ? image.videoWidth : image.naturalWidth || image.width
+  const sourceHeight = image instanceof HTMLVideoElement ? image.videoHeight : image.naturalHeight || image.height
+  const crop = coverCrop(sourceWidth, sourceHeight, object.width, object.height)
   const filters = [
     object.filters.blur ? Konva.Filters.Blur : null,
     object.filters.brightness ? Konva.Filters.Brighten : null,
@@ -159,7 +200,7 @@ const SceneImage = ({
       shadowBlur={object.shadowBlur}
       stroke={object.frameColor}
       strokeWidth={object.frameWidth}
-      filters={filters}
+      filters={moving ? [] : filters}
       blurRadius={object.filters.blur}
       brightness={object.filters.brightness}
       contrast={object.filters.contrast}

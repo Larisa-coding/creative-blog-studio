@@ -14,11 +14,12 @@ import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitle
 import { createProject, putAsset } from '@/database/projects'
 import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
-import { isImageKind, sniffBytes } from '@/utils/sniff'
+import { assertCarouselVideo, videoFrame } from '@/features/carousel/videoClip'
+import { isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
 import { downloadBlob, id, safeFileName } from '@/utils/helpers'
 import type { CarouselDocument } from '@/types/scene'
 
-type Prepared = { assetId: string; file: File }
+type Prepared = { assetId: string; file: File; kind: 'image' | 'video' }
 
 const modes = [
   ['text', 'Из темы'],
@@ -46,7 +47,7 @@ export const CarouselWizardPage = () => {
   const [draftSource, setDraftSource] = useState<DraftSource | null>(null)
   const entitlements = entitlementsFor('free')
   const dropzone = useDropzone({
-    accept: { 'image/*': [] },
+    accept: { 'image/*': [], 'video/mp4': [], 'video/webm': [], 'video/quicktime': [] },
     maxFiles: mode === 'image' ? 1 : 12,
     noClick: true,
     noKeyboard: true,
@@ -105,15 +106,33 @@ export const CarouselWizardPage = () => {
       let nextSwatches: Swatch[] = []
       for (const [index, file] of files.entries()) {
         const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer())
-        if (!isImageKind(sniffBytes(bytes))) {
-          toast.error(`${file.name} не похож на изображение`)
+        const sniffed = sniffBytes(bytes)
+        const video = isVideoKind(sniffed) || file.type.startsWith('video/')
+        if (!isImageKind(sniffed) && !video) {
+          toast.error(`${file.name} не похож на фото или видео`)
           return
         }
-        const bitmap = await createImageBitmap(file)
-        if (index === 0) nextSwatches = extractPalette(bitmap, bitmap.width, bitmap.height)
-        bitmap.close()
+        if (video) {
+          try {
+            await assertCarouselVideo(file)
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Видео не подошло')
+            return
+          }
+          if (index === 0) {
+            const frame = await videoFrame(file)
+            if (frame) {
+              nextSwatches = extractPalette(frame, frame.width, frame.height)
+              frame.close()
+            }
+          }
+        } else {
+          const bitmap = await createImageBitmap(file)
+          if (index === 0) nextSwatches = extractPalette(bitmap, bitmap.width, bitmap.height)
+          bitmap.close()
+        }
         const assetId = id()
-        next.push({ assetId, file })
+        next.push({ assetId, file, kind: video ? 'video' : 'image' })
         nextUrls[assetId] = URL.createObjectURL(file)
       }
       setPrepared(next)
@@ -157,9 +176,9 @@ export const CarouselWizardPage = () => {
       await putAsset({
         id: item.assetId,
         projectId: record.id,
-        kind: 'image',
+        kind: item.kind,
         name: item.file.name,
-        mime: item.file.type || 'image/png',
+        mime: item.file.type || (item.kind === 'video' ? 'video/mp4' : 'image/png'),
         blob: item.file,
       })
     }
@@ -216,11 +235,11 @@ export const CarouselWizardPage = () => {
           </div>
           {wantsPhoto && (
             <div {...dropzone.getRootProps()} className="border border-dashed border-line p-8">
-              <p>Перетащите {mode === 'image' ? 'фото' : 'несколько фото'} или откройте галерею кнопкой.</p>
+              <p>Перетащите {mode === 'image' ? 'фото или короткое видео' : 'фото и короткие видео'} или откройте галерею кнопкой. Видео играет в кадре без звука.</p>
               <div className="mt-4">
                 <FilePick
-                  label={mode === 'image' ? 'Добавить фото' : 'Добавить фото из галереи'}
-                  accept="image/*"
+                  label={mode === 'image' ? 'Добавить фото или видео' : 'Добавить фото или видео из галереи'}
+                  accept="image/*,video/mp4,video/webm,video/quicktime,video/*"
                   multiple={mode === 'images'}
                   onFiles={(picked) => setFiles(mode === 'image' ? picked.slice(0, 1) : picked.slice(0, 12))}
                 />
