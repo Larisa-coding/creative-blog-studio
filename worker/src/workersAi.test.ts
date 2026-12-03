@@ -91,7 +91,26 @@ describe('workers ai client', () => {
   })
 })
 
+const signedIn = async () => 'user:1'
+
 describe('ai worker routes', () => {
+  it('refuses an anonymous caller before touching Cloudflare', async () => {
+    const fetchImpl = fetchMock(() => {
+      throw new Error('should not be called')
+    })
+    const response = await handleRequest(
+      new Request('http://127.0.0.1:8787/api/ai/covers', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'обложка бренда' }),
+      }),
+      env,
+      fetchImpl,
+    )
+    expect(response.status).toBe(401)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
   it('reports whether values are present without revealing them', async () => {
     const response = await handleRequest(
       new Request('http://127.0.0.1:8787/api/ai/health'),
@@ -99,8 +118,28 @@ describe('ai worker routes', () => {
       fetchMock(() => {
         throw new Error('should not be called')
       }),
+      signedIn,
     )
     expect(await response.json()).toEqual({ ok: true, token: false, account: false })
+  })
+
+  it('stops a caller who asks for too many covers', async () => {
+    const fetchImpl = fetchMock(
+      () => new Response(png, { status: 200, headers: { 'content-type': 'image/png' } }),
+    )
+    const body = JSON.stringify({ prompt: 'обложка бренда' })
+    const request = () =>
+      new Request('http://127.0.0.1:8787/api/ai/covers', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      })
+    expect((await handleRequest(request(), env, fetchImpl, async () => 'user:limit')).status).toBe(200)
+    expect((await handleRequest(request(), env, fetchImpl, async () => 'user:limit')).status).toBe(200)
+    expect((await handleRequest(request(), env, fetchImpl, async () => 'user:limit')).status).toBe(200)
+    const blocked = await handleRequest(request(), env, fetchImpl, async () => 'user:limit')
+    expect(blocked.status).toBe(429)
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
   })
 
   it('returns the generated image and never the credentials', async () => {
@@ -115,6 +154,7 @@ describe('ai worker routes', () => {
       }),
       env,
       fetchImpl,
+      signedIn,
     )
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/png')
@@ -130,6 +170,8 @@ describe('ai worker routes', () => {
         headers: { origin: 'https://evil.test' },
       }),
       env,
+      fetch,
+      signedIn,
     )
     expect(response.headers.get('access-control-allow-origin')).toBeNull()
   })

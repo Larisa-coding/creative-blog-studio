@@ -1,5 +1,27 @@
+import { getIdentity } from '../../cursor/identity'
 import type { WorkerEnv } from './env'
 import { checkWorkersAi, configurationState, generateCover, WorkersAiError } from './workersAi'
+
+const calls = new Map<string, number[]>()
+
+const withinLimit = (caller: string, bucket: string, limit: number, windowMs: number): boolean => {
+  const now = Date.now()
+  const key = `${bucket}:${caller}`
+  const recent = (calls.get(key) ?? []).filter((time) => now - time < windowMs)
+  if (recent.length >= limit) {
+    calls.set(key, recent)
+    return false
+  }
+  recent.push(now)
+  calls.set(key, recent)
+  return true
+}
+
+export const identifyCaller = async (request: Request): Promise<string | null> => {
+  const identity = await getIdentity(request)
+  if (!identity.verified || identity.simulated || identity.sub.trim() === '') return null
+  return identity.sub
+}
 
 const json = (body: unknown, status: number, cors: Headers): Response => {
   const headers = new Headers(cors)
@@ -51,11 +73,24 @@ export const handleRequest = async (
   request: Request,
   env: WorkerEnv,
   fetchImpl: typeof fetch = fetch,
+  identify: (request: Request) => Promise<string | null> = identifyCaller,
 ): Promise<Response> => {
   const cors = corsHeaders(request, env)
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
 
   const path = new URL(request.url).pathname.replace(/\/$/, '') || '/'
+  const paid =
+    (request.method === 'GET' && (path === '/api/ai/health' || path === '/api/ai/status')) ||
+    (request.method === 'POST' && path === '/api/ai/covers')
+  if (paid) {
+    const caller = await identify(request)
+    if (!caller) return json({ error: 'Нужен вход' }, 401, cors)
+    const limit =
+      path === '/api/ai/covers'
+        ? withinLimit(caller, 'covers', 3, 60 * 60 * 1000)
+        : withinLimit(caller, path, 8, 60_000)
+    if (!limit) return json({ error: 'Слишком часто. Подождите.' }, 429, cors)
+  }
   try {
     if (request.method === 'GET' && path === '/api/ai/health') {
       return json({ ok: true, ...configurationState(env) }, 200, cors)
