@@ -1,3 +1,4 @@
+import { fitTextToBox } from '@/features/carousel/fitText'
 import type { Slide, SlideBackground, StickerName, TextObject, TextRole } from '@/types/scene'
 import { id } from '@/utils/helpers'
 
@@ -123,12 +124,6 @@ const copyFor = (role: TextRole, input: ComposeInput, fallbackKicker: string): s
   return ''
 }
 
-const fitSize = (base: number, text: string, boxWidth: number): number => {
-  const estimated = text.length * base * 0.52
-  if (estimated <= boxWidth) return base
-  return Math.max(base * 0.42, (base * boxWidth) / estimated)
-}
-
 export const composeTemplate = (template: Template, input: ComposeInput): Slide => {
   const recipe = input.role === 'cover' ? template.cover : input.role === 'end' ? template.end : template.inner
   const background: SlideBackground = {
@@ -152,14 +147,26 @@ export const composeTemplate = (template: Template, input: ComposeInput): Slide 
       const box = boxOf(node.box, input.width, input.height)
       const family = template.fonts[node.face]
       const base = node.size * input.width
-      const fontSize = node.role === 'title' ? fitSize(base, text, box.width) : base
+      const lineHeight = node.line ?? (node.role === 'body' ? 1.35 : 1.02)
+      const fitted = node.role === 'page'
+        ? { text, fontSize: base }
+        : fitTextToBox({
+            text,
+            box,
+            fontSize: base,
+            lineHeight,
+            letterSpacing: node.track ?? 0,
+            em: node.face === 'display' || node.face === 'script' || node.role === 'title' ? 0.82 : 0.6,
+            mode: node.role === 'body' || node.role === 'subtitle' ? 'sentence' : 'title',
+          })
+      if (!fitted.text.trim()) return []
       return [
         {
           id: id(),
           name: node.role,
           type: 'text',
           role: node.role,
-          text,
+          text: fitted.text,
           ...box,
           rotation: 0,
           opacity: 1,
@@ -167,7 +174,7 @@ export const composeTemplate = (template: Template, input: ComposeInput): Slide 
           visible: true,
           groupId: null,
           fontFamily: family,
-          fontSize,
+          fontSize: fitted.fontSize,
           fontStyle: node.style ?? 'normal',
           fill: colorOf(node.color, template.palette),
           align: node.align ?? 'left',

@@ -9,7 +9,6 @@ import { FORMATS } from '@/features/carousel/formats'
 import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
-import { slideCopy } from '@/features/carousel/splitText'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { createProject, putAsset } from '@/database/projects'
@@ -335,8 +334,9 @@ const saveProposal = async (proposal: CarouselProposal, kind: 'pdf' | 'zip', ima
 
 const ProposalPreview = ({ document, imageSources }: { document: CarouselDocument; imageSources: Record<string, string> }) => {
   const slide = document.slides[0]
-  const copy = document.sourceSlides[0] ? slideCopy(document.sourceSlides[0]) : null
   if (!slide) return null
+  const title = slide.objects.find((object) => object.type === 'text' && object.role === 'title')
+  const body = slide.objects.find((object) => object.type === 'text' && object.role === 'body')
   return (
     <div>
       <div className="slide-preview border border-line" style={{ aspectRatio: `${document.width} / ${document.height}`, ['--slide-w' as string]: `${document.width}px` }}>
@@ -353,12 +353,10 @@ const ProposalPreview = ({ document, imageSources }: { document: CarouselDocumen
           />
         </div>
       </div>
-      {copy && (
-        <div className="mt-3">
-          <p className="font-display text-xl leading-tight">{copy.title}</p>
-          {copy.body && <p className="mt-1 line-clamp-4 text-sm text-paper-dim">{copy.body}</p>}
-        </div>
-      )}
+      <div className="mt-3">
+        {title && title.type === 'text' && <p className="font-display text-xl leading-tight">{title.text}</p>}
+        {body && body.type === 'text' && body.text && <p className="mt-1 text-sm text-paper-dim">{body.text}</p>}
+      </div>
     </div>
   )
 }
