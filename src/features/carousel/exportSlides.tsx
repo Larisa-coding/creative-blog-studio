@@ -11,6 +11,7 @@ const renderSlideBlob = async (
   index: number,
   mime: 'image/png' | 'image/jpeg',
   quality: number,
+  imageSources?: Record<string, string>,
 ): Promise<Blob> => {
   const families = doc.slides[index]?.objects.flatMap((object) => (object.type === 'text' ? [object.fontFamily] : [])) ?? []
   await ensureFonts(families)
@@ -29,6 +30,7 @@ const renderSlideBlob = async (
         pan={{ x: 0, y: 0 }}
         selectedIds={[]}
         mode="export"
+        imageSources={imageSources}
         onStage={(next) => {
           holder.stage = next
         }}
@@ -49,12 +51,13 @@ export const exportCarousel = async (
   kind: 'png' | 'jpeg' | 'pdf' | 'zip',
   quality: number,
   onlyIndex?: number,
+  imageSources?: Record<string, string>,
 ): Promise<{ blob: Blob; extension: string; mime: string }> => {
   const indexes = onlyIndex === undefined ? doc.slides.map((_, index) => index) : [onlyIndex]
   if (kind === 'pdf') {
     const pages = []
     for (const index of indexes) {
-      const blob = await renderSlideBlob(doc, index, 'image/jpeg', quality)
+      const blob = await renderSlideBlob(doc, index, 'image/jpeg', quality, imageSources)
       pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: doc.width, height: doc.height })
     }
     return { blob: new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' }), extension: 'pdf', mime: 'application/pdf' }
@@ -62,13 +65,13 @@ export const exportCarousel = async (
   if (kind === 'zip' || indexes.length > 1) {
     const zip = new JSZip()
     for (const index of indexes) {
-      const blob = await renderSlideBlob(doc, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality)
+      const blob = await renderSlideBlob(doc, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, imageSources)
       zip.file(`${String(index + 1).padStart(2, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`, blob)
     }
     const blob = await zip.generateAsync({ type: 'blob' })
     return { blob, extension: 'zip', mime: 'application/zip' }
   }
   const mime = kind === 'jpeg' ? 'image/jpeg' : 'image/png'
-  const blob = await renderSlideBlob(doc, indexes[0] ?? 0, mime, quality)
+  const blob = await renderSlideBlob(doc, indexes[0] ?? 0, mime, quality, imageSources)
   return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
 }

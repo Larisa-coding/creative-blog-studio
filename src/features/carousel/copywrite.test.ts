@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { proposeCarousels } from '@/features/carousel/variants'
 import { COPY_ANGLES, writeCarousel } from '@/features/carousel/copywrite'
+import { splitDrafts } from '@/features/carousel/draftText'
 import { parseSource } from '@/features/carousel/splitText'
 
 describe('local carousel copy', () => {
@@ -12,6 +13,13 @@ describe('local carousel copy', () => {
     expect(raw.split('---').length).toBeGreaterThanOrEqual(4)
     const blocks = parseSource(raw)
     expect(blocks.some((block) => block.kind === 'heading')).toBe(true)
+  })
+
+  it('keeps a local draft when the model answer is incomplete', () => {
+    const fallback = ['# Свой\n\nтекст', '# Второй']
+    const mixed = splitDrafts('# Готовый заголовок\n\nПро кофе.\n\n===', fallback)
+    expect(mixed[0]).toContain('Готовый')
+    expect(mixed[1]).toBe('# Второй')
   })
 
   it('changes the opening when the angle changes', () => {

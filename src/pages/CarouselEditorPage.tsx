@@ -256,15 +256,22 @@ export const CarouselEditorPage = () => {
             onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
           />
         </div>
-        <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-line bg-ink p-2 md:hidden">
+        <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
+          <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
+          <Button tone="paper" onClick={() => exportAs('zip')}>Скачать слайды</Button>
+          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
+          <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
           <FilePick label="Добавить фото" accept="image/*" tone="ghost" onFiles={(files) => { const file = files[0]; if (file) addPhoto(file) }} />
-          <Button tone="ghost" onClick={() => add(createText(doc))}>Текст</Button>
-          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>PNG</Button>
-          <Button tone="ghost" onClick={() => exportAs('zip')}>ZIP</Button>
         </div>
       </section>
       <aside className="border-l border-line p-3 text-sm">
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <Button tone="paper" onClick={() => exportAs('pdf')}>Скачать PDF</Button>
+          <Button tone="paper" onClick={() => exportAs('zip')}>Скачать слайды</Button>
+          <Button tone="ghost" onClick={() => exportAs('png', slideIndex)}>Этот слайд PNG</Button>
+          <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>Этот слайд JPG</Button>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
           <Button tone="ghost" onClick={() => updateSelected({ locked: !selectedObjects[0]?.locked })}>Замок</Button>
           <Button tone="ghost" onClick={() => { const result = duplicateObjects(doc, slideIndex, selected); commit(result.doc); setSelected(result.ids) }}>Дубль</Button>
           <Button tone="ghost" onClick={() => { commit(removeObjects(doc, slideIndex, selected)); setSelected([]) }}>Удалить</Button>
@@ -386,18 +393,10 @@ export const CarouselEditorPage = () => {
             }}
           />
         </label>
-        <div className="mt-4 space-y-2">
-          <label className="block text-xs text-muted">
-            Качество JPG/PDF
-            <input type="range" min={0.6} max={0.95} step={0.01} value={quality} onChange={(event) => setQuality(Number(event.target.value))} />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <Button tone="paper" onClick={() => exportAs('png', slideIndex)}>PNG</Button>
-            <Button tone="paper" onClick={() => exportAs('jpeg', slideIndex)}>JPG</Button>
-            <Button tone="paper" onClick={() => exportAs('pdf')}>PDF</Button>
-            <Button tone="paper" onClick={() => exportAs('zip')}>ZIP</Button>
-          </div>
-        </div>
+        <label className="mt-4 block text-xs text-muted">
+          Качество JPG и PDF
+          <input type="range" min={0.6} max={0.95} step={0.01} value={quality} onChange={(event) => setQuality(Number(event.target.value))} />
+        </label>
         {editing && <p className="mt-2 text-xs text-muted">Текст пишется в объект на холсте.</p>}
       </aside>
     </div>

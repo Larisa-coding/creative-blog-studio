@@ -6,14 +6,17 @@ import { TEMPLATES } from '@/features/carousel/catalog'
 import { buildDocument } from '@/features/carousel/buildDocument'
 import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
+import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
+import { exportCarousel } from '@/features/carousel/exportSlides'
+import { slideCopy } from '@/features/carousel/splitText'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { createProject, putAsset } from '@/database/projects'
 import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { isImageKind, sniffBytes } from '@/utils/sniff'
-import { id } from '@/utils/helpers'
+import { downloadBlob, id, safeFileName } from '@/utils/helpers'
 import type { CarouselDocument } from '@/types/scene'
 
 type Prepared = { assetId: string; file: File }
@@ -40,6 +43,8 @@ export const CarouselWizardPage = () => {
   const [swatches, setSwatches] = useState<Swatch[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const [drafts, setDrafts] = useState<string[] | null>(null)
+  const [draftSource, setDraftSource] = useState<DraftSource | null>(null)
   const entitlements = entitlementsFor('free')
   const dropzone = useDropzone({
     accept: { 'image/*': [] },
@@ -77,8 +82,10 @@ export const CarouselWizardPage = () => {
       imageAssetIds: prepared.map((item) => item.assetId),
       swatches,
       allow: (templateId) => canUseTemplate(templateId, entitlements),
+      drafts: drafts ?? undefined,
+      draftSource,
     })
-  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements])
+  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource])
 
   const prepare = async () => {
     if (wantsPhoto && !files.length) {
@@ -114,6 +121,14 @@ export const CarouselWizardPage = () => {
       setPrepared(next)
       setSwatches(nextSwatches)
       setUrls(nextUrls)
+      if (mode === 'template') {
+        setDrafts(null)
+        setDraftSource(null)
+      } else {
+        const written = await draftCarousels(topic, keywords)
+        setDrafts(written.texts)
+        setDraftSource(written.source)
+      }
       setStep(2)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Не удалось прочитать фото')
@@ -190,7 +205,7 @@ export const CarouselWizardPage = () => {
                   />
                 </label>
                 <p className="text-xs text-muted">
-                  Текст пишется здесь, на устройстве, по теме и словам. Фото и тема никуда не отправляются. Облачная модель не подключена.
+                  Текст по теме пишет бесплатная модель. На сервер уходят только тема и слова. Фото остаётся на телефоне. Если сеть недоступна, текст соберётся на устройстве.
                 </p>
               </>
             )}
@@ -224,7 +239,9 @@ export const CarouselWizardPage = () => {
       {step === 1 && mode === 'blank' && <p className="mt-6 max-w-lg text-sm text-muted">Пустой холст без текста и фото. Автосборку можно запустить из других режимов.</p>}
       {step === 2 && mode !== 'blank' && (
         <div className="mt-6 space-y-4">
-          <p className="text-sm text-muted">По теме «{topic.trim() || 'ваш материал'}». Выберите лист и правьте его.</p>
+          <p className="text-sm text-muted">
+            По теме «{topic.trim() || 'ваш материал'}». {mode === 'template' ? 'Ваш текст разложен по четырём стилям.' : draftSource === 'model' ? 'Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.' : 'Сеть модели не ответила, текст собран на устройстве по теме и словам.'}
+          </p>
           <div className="flex gap-2 overflow-x-auto">
             {FORMATS.filter((item) => item.id !== 'custom').map((item) => (
               <button
@@ -246,6 +263,10 @@ export const CarouselWizardPage = () => {
                 <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Не удалось открыть'))}>
                   Править эту
                 </Button>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Button tone="ghost" onClick={() => void saveProposal(proposal, 'pdf', urls)}>Скачать PDF</Button>
+                  <Button tone="ghost" onClick={() => void saveProposal(proposal, 'zip', urls)}>Скачать слайды</Button>
+                </div>
               </article>
             ))}
           </div>
@@ -265,7 +286,7 @@ export const CarouselWizardPage = () => {
         )}
         {step === 1 && mode !== 'blank' && (
           <Button disabled={busy} onClick={() => void prepare()}>
-            {busy ? 'Собираем…' : 'Собрать варианты'}
+            {busy ? 'Пишем текст…' : 'Собрать варианты'}
           </Button>
         )}
       </div>
@@ -273,22 +294,41 @@ export const CarouselWizardPage = () => {
   )
 }
 
+const saveProposal = async (proposal: CarouselProposal, kind: 'pdf' | 'zip', imageSources: Record<string, string>) => {
+  try {
+    const file = await exportCarousel(proposal.document, kind, 0.9, undefined, imageSources)
+    downloadBlob(file.blob, safeFileName(proposal.name, file.extension))
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+  }
+}
+
 const ProposalPreview = ({ document, imageSources }: { document: CarouselDocument; imageSources: Record<string, string> }) => {
   const slide = document.slides[0]
+  const copy = document.sourceSlides[0] ? slideCopy(document.sourceSlides[0]) : null
   if (!slide) return null
-  const zoom = 200 / document.width
   return (
-    <div className="overflow-hidden border border-line bg-ink" style={{ height: document.height * zoom }}>
-      <SlideStage
-        slide={slide}
-        width={document.width}
-        height={document.height}
-        zoom={zoom}
-        pan={{ x: 0, y: 0 }}
-        selectedIds={[]}
-        mode="export"
-        imageSources={imageSources}
-      />
+    <div>
+      <div className="slide-preview border border-line" style={{ aspectRatio: `${document.width} / ${document.height}`, ['--slide-w' as string]: `${document.width}px` }}>
+        <div className="slide-preview-stage pointer-events-none" style={{ width: document.width, height: document.height }}>
+          <SlideStage
+            slide={slide}
+            width={document.width}
+            height={document.height}
+            zoom={1}
+            pan={{ x: 0, y: 0 }}
+            selectedIds={[]}
+            mode="export"
+            imageSources={imageSources}
+          />
+        </div>
+      </div>
+      {copy && (
+        <div className="mt-3">
+          <p className="font-display text-xl leading-tight">{copy.title}</p>
+          {copy.body && <p className="mt-1 line-clamp-4 text-sm text-paper-dim">{copy.body}</p>}
+        </div>
+      )}
     </div>
   )
 }

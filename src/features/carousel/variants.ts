@@ -1,6 +1,7 @@
 import { templateById, TEMPLATES } from '@/features/carousel/catalog'
 import { tintPalette, type Swatch } from '@/features/carousel/colors'
 import { COPY_ANGLES, writeCarousel, type CopyAngle } from '@/features/carousel/copywrite'
+import type { DraftSource } from '@/features/carousel/draftText'
 import { materialize } from '@/features/carousel/buildDocument'
 import { charBudget, packBlocks, parseSource } from '@/features/carousel/splitText'
 import type { CarouselDocument } from '@/types/scene'
@@ -27,6 +28,8 @@ export const proposeCarousels = (input: {
   imageAssetIds: string[]
   swatches: Swatch[]
   allow: (templateId: string) => boolean
+  drafts?: string[]
+  draftSource?: DraftSource | null
 }): CarouselProposal[] => {
   const preferred = input.imageAssetIds.length ? PHOTO_STYLES : TEXT_STYLES
   const ids = preferred.filter((templateId) => input.allow(templateId))
@@ -36,7 +39,7 @@ export const proposeCarousels = (input: {
   return chosen.map((templateId, index) => {
     const template = templateById(templateId)
     const angle = COPY_ANGLES[index % COPY_ANGLES.length] ?? 'hook'
-    const raw = custom || writeCarousel(input.topic, input.keywords, angle)
+    const raw = custom || input.drafts?.[index] || writeCarousel(input.topic, input.keywords, angle)
     const palette = input.swatches.length ? tintPalette(template.palette, input.swatches) : null
     const sourceSlides = packBlocks(parseSource(raw), charBudget(input.width, input.height, template.density))
     const document = materialize({
@@ -55,7 +58,7 @@ export const proposeCarousels = (input: {
       templateId,
       name: template.name,
       angle,
-      note: custom ? 'Ваш текст' : angleLabel(angle),
+      note: custom ? 'Ваш текст' : input.draftSource === 'model' ? `${angleLabel(angle)} · нейросеть` : `${angleLabel(angle)} · на устройстве`,
       document,
     }
   })

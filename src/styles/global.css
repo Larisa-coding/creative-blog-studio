@@ -71,3 +71,19 @@ select {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
+.slide-preview {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #141311;
+}
+
+.slide-preview-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  transform: scale(calc(100cqw / var(--slide-w)));
+}
