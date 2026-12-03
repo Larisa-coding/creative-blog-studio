@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { FilePick } from '@/components/FilePick'
 import { toast } from 'sonner'
-import { bumpUsage, deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, readUsage, renameProject, saveProject } from '@/database/projects'
+import { deleteAsset, getAsset, getProject, listAssets, markExported, putAsset, renameProject, saveProject } from '@/database/projects'
 import { detectCapabilities, exportSizeFor, type DeviceCapabilities } from '@/engines/media/capabilities'
 import { probeMedia, ProbeError } from '@/engines/media/probe'
 import { renderReel } from '@/engines/media/renderReel'
@@ -22,7 +22,7 @@ import { ensureFonts } from '@/services/fonts'
 import { BASIC_GRADES, canUseGrade, canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
 import type { EditSegment, ReelDocument, ReelSource, ThemeId } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
-import { formatBytes, formatClock, id, localDay, safeFileName, saveMediaFile } from '@/utils/helpers'
+import { formatBytes, formatClock, id, safeFileName, saveMediaFile } from '@/utils/helpers'
 import { Button } from '@/components/ui'
 
 const MAX_SOURCE_SECONDS = 6 * 60
@@ -181,11 +181,6 @@ export const ReelsEditorPage = () => {
       toast.error('Уже идёт обработка')
       return
     }
-    const used = await readUsage(localDay())
-    if (used >= entitlements.dailyMontages) {
-      toast.error('Бесплатный лимит: один автомонтаж в день на этом устройстве. Лимит локальный и не заменяет серверную проверку.')
-      return
-    }
     const controller = new AbortController()
     job.start('Собираем монтажный план', () => controller.abort())
     try {
@@ -238,7 +233,6 @@ export const ReelsEditorPage = () => {
         })
       }
       update((current) => ({ ...current, segments }))
-      await bumpUsage(localDay())
       job.finish()
       toast.success('Монтажный план готов')
     } catch (error) {
@@ -248,13 +242,36 @@ export const ReelsEditorPage = () => {
   }
 
   const recognize = async () => {
-    if (!doc?.sources[0]) return
-    const asset = await getAsset(doc.sources[0].id)
-    if (!asset) return
-    const device = caps?.webgpu ? 'webgpu' : 'wasm'
-    job.start(`Качаем модель ${ASR_MODELS[model].label}`, () => undefined)
+    if (!doc) return
+    const source = doc.sources[0]
+    if (!source) {
+      toast.error('Сначала добавьте видео со звуком')
+      return
+    }
+    if (!source.hasAudio) {
+      toast.error('В этом видео нет звуковой дорожки')
+      return
+    }
+    if (job.running) {
+      toast.error('Уже идёт обработка')
+      return
+    }
+    const voiceModel = ASR_MODELS[model]
+    job.start(`Качаем модель ${voiceModel.label}, около ${voiceModel.approxMb} МБ`, () => undefined)
+    toast(`Качаю модель ${voiceModel.label}. Прогресс виден у кнопки, первый раз это долго.`)
     try {
-      const pcm = await readMonoAudio(asset.blob, doc.sources[0].trimStart, doc.sources[0].trimEnd, 16000)
+      const asset = await getAsset(source.id)
+      if (!asset) {
+        job.fail('Файл видео не найден в проекте')
+        return
+      }
+      job.setProgress(0.02, 'Читаем звук')
+      const pcm = await readMonoAudio(asset.blob, source.trimStart, source.trimEnd, 16000)
+      if (!pcm.length) {
+        job.fail('Звук из видео не прочитался')
+        return
+      }
+      const device = caps?.webgpu ? 'webgpu' : 'wasm'
       const transcript = await transcribePcm({
         pcm,
         model,
@@ -262,12 +279,27 @@ export const ReelsEditorPage = () => {
         language: 'russian',
         onProgress: (progress) => {
           const ratio = progress.total ? (progress.loaded ?? 0) / progress.total : 0
-          job.setProgress(ratio, progress.status || 'Модель')
+          job.setProgress(Math.max(0.05, ratio), progress.status || `Модель ${voiceModel.label}`)
         },
       })
-      update((current) => ({ ...current, transcript }))
+      const heard = transcript.text.trim()
+      setPaste(heard)
+      update((current) => {
+        const regions = current.segments.length
+          ? keptSegments(current.segments).map((segment) => ({ start: segment.start, end: segment.end }))
+          : current.sources.map((item) => ({ start: item.trimStart, end: item.trimEnd }))
+        const aligned = heard ? alignPlainText(regions, heard) : []
+        const segments = aligned.length
+          ? current.segments.map((segment) => {
+              const line = aligned.find((item) => item.start === segment.start && item.end === segment.end)
+              if (!line?.text) return segment
+              return { ...segment, text: line.text, words: line.words, kind: 'speech' as const, timing: 'estimated' as const }
+            })
+          : current.segments
+        return { ...current, transcript, notes: heard || current.notes, segments }
+      })
       job.finish()
-      toast.success(transcript.timing === 'word' ? 'Есть границы слов' : 'Есть сегменты, границы слов приблизительные')
+      toast.success(heard ? 'Речь распознана и вписана в текст' : 'Модель отработала, но фраз не нашла')
     } catch (error) {
       job.fail(error instanceof Error ? error.message : 'Распознавание не удалось')
     }
@@ -512,7 +544,7 @@ export const ReelsEditorPage = () => {
               key={look.id}
               type="button"
               aria-pressed={doc.look === look.id}
-              className={`border px-2 py-2 text-left text-xs ${doc.look === look.id ? 'border-acid bg-acid text-ink' : 'border-line text-paper'}`}
+              className={`border px-2 py-2 text-left text-xs ${doc.look === look.id ? 'border-acid bg-acid text-ink' : 'border-line bg-transparent text-paper'}`}
               onClick={() => update((current) => applyLook(current, look.id))}
             >
               <span className="block font-semibold">{look.name}</span>
@@ -568,13 +600,18 @@ export const ReelsEditorPage = () => {
           </select>
           <Button tone="ghost" onClick={() => void recognize()}>Распознать речь</Button>
         </div>
-        <textarea className="h-20 w-full border border-line bg-ink p-2" aria-label="Текст вручную" placeholder="Или вставьте текст. Таймкоды будут приблизительными." value={paste} onChange={(event) => setPaste(event.target.value)} />
+        {job.running && <p className="text-xs text-acid" role="status">{job.label}</p>}
+        <textarea className="h-20 w-full border border-line bg-ink p-2 text-paper placeholder:text-muted" aria-label="Текст вручную" placeholder="Или вставьте текст. Таймкоды будут приблизительными." value={paste} onChange={(event) => setPaste(event.target.value)} />
         <Button tone="ghost" onClick={() => {
           const regions = doc.segments.length ? keptSegments(doc.segments) : doc.sources.map((source) => ({ start: source.trimStart, end: source.trimEnd, sourceId: source.id }))
           const aligned = alignPlainText(regions, paste)
-          if (!aligned.length) return
+          if (!aligned.length) {
+            toast.error(paste.trim() ? 'Сначала добавьте видео' : 'Вставьте текст или нажмите «Распознать речь»')
+            return
+          }
           update((current) => ({
             ...current,
+            notes: paste,
             transcript: {
               model: null,
               language: 'ru',
@@ -582,6 +619,11 @@ export const ReelsEditorPage = () => {
               timing: 'estimated',
               segments: aligned.map((item) => ({ id: id(), start: item.start, end: item.end, text: item.text, words: item.words, timing: 'estimated' as const })),
             },
+            segments: current.segments.map((segment) => {
+              const line = aligned.find((item) => item.start === segment.start && item.end === segment.end)
+              if (!line?.text) return segment
+              return { ...segment, text: line.text, words: line.words, timing: 'estimated' as const }
+            }),
           }))
           toast('Текст разложен приблизительно, это не распознавание.')
         }}>Применить текст</Button>
@@ -603,7 +645,7 @@ export const ReelsEditorPage = () => {
           {doc.segments.map((segment, index) => (
             <li key={segment.id} className="border border-line p-2 text-xs">
               <p>{formatClock(segment.start)}–{formatClock(segment.end)} · {segment.timing === 'word' ? 'слова точные' : segment.timing === 'estimated' ? 'слова приблизительные' : 'по энергии'}</p>
-              <textarea className="mt-1 w-full bg-ink" value={segment.text} aria-label={`Текст фрагмента ${index + 1}`} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
+              <textarea className="mt-1 w-full border border-line bg-ink p-1 text-paper" value={segment.text} aria-label={`Текст фрагмента ${index + 1}`} onChange={(event) => update((current) => ({ ...current, segments: current.segments.map((item) => item.id === segment.id ? { ...item, text: event.target.value, timing: 'estimated' } : item) }))} />
               <label className="mt-1 block">
                 Врезка
                 <select
