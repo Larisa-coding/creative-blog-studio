@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildEditSegments, outputDuration } from '@/engines/rendering/plan'
+import { buildEditSegments, detectTheme, outputDuration } from '@/engines/rendering/plan'
 import type { Transcript } from '@/types/reel'
 
 describe('edit plan', () => {
@@ -35,5 +35,37 @@ describe('edit plan', () => {
     expect(segments).toHaveLength(1)
     expect(segments[0]!.end - segments[0]!.start).toBeGreaterThan(5)
     expect(outputDuration(segments)).toBeGreaterThan(5)
+  })
+
+  it('picks an insert from the words, not from a shorter lookalike', () => {
+    expect(detectTheme('Скидка на этот курс сегодня')).toBe('money')
+    expect(detectTheme('Люблю тебя')).toBe('heart')
+    expect(detectTheme('Почему так вышло?')).toBe('question')
+    expect(detectTheme('Просто восклицание!')).toBe('alert')
+    const segments = buildEditSegments({
+      sourceId: 'a',
+      trimStart: 0,
+      trimEnd: 6,
+      speech: [{ start: 0.2, end: 5 }],
+      transcript: {
+        model: null,
+        language: 'ru',
+        text: 'Собери заказ в корзину.',
+        timing: 'estimated',
+        segments: [
+          {
+            id: 's1',
+            start: 0.2,
+            end: 5,
+            text: 'Собери заказ в корзину.',
+            timing: 'estimated',
+            words: [],
+          },
+        ],
+      },
+      intensity: 'dynamic',
+      inserts: true,
+    })
+    expect(segments[0]?.insert?.theme).toBe('shop')
   })
 })

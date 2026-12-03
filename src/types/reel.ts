@@ -24,6 +24,18 @@ export type ThemeId =
   | 'creative'
   | 'daily'
   | 'abstract'
+  | 'money'
+  | 'food'
+  | 'heart'
+  | 'sport'
+  | 'question'
+  | 'alert'
+  | 'clock'
+  | 'home'
+  | 'music'
+  | 'health'
+  | 'shop'
+  | 'laugh'
 
 export type WordTiming = 'word' | 'estimated' | 'manual'
 
