@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { materialize } from '@/features/carousel/buildDocument'
+import { copyPhotoOntoEverySlide, materialize } from '@/features/carousel/buildDocument'
+import { TEMPLATES, templateById } from '@/features/carousel/catalog'
 import { containBox, coverCrop } from '@/features/carousel/fitImage'
-import { templateById } from '@/features/carousel/catalog'
 import { packBlocks, parseSource } from '@/features/carousel/splitText'
 
 describe('photo frames', () => {
@@ -65,5 +65,77 @@ describe('photo frames', () => {
     const photo = document.slides[0]?.objects.find((object) => object.type === 'image')
     expect(photo && photo.type === 'image' ? Math.round(photo.width) : 0).toBe(Math.round(1080 * 0.84))
     expect(photo && photo.type === 'image' ? Math.round(photo.y) : 0).toBe(Math.round(1350 * 0.06))
+  })
+
+  it('copies the only photo onto every slide, including a deck that kept it on the penultimate one', () => {
+    const sourceSlides = packBlocks(
+      parseSource('# Обложка\n\nТекст\n\n---\n# Два\n\nЕщё\n\n---\n# Три\n\nЕщё\n\n---\n# Конец\n\nФинал'),
+      800,
+    )
+    const bare = materialize({
+      formatId: 'ig-portrait',
+      width: 1080,
+      height: 1350,
+      templateId: 'editorial-masthead',
+      sourceRaw: '',
+      sourceSlides,
+    })
+    const kept = bare.slides.length - 2
+    const slides = bare.slides.map((slide, index) =>
+      index === kept
+        ? {
+            ...slide,
+            objects: [
+              {
+                id: 'only-photo',
+                name: 'Фото',
+                type: 'image' as const,
+                assetId: 'photo-1',
+                x: 40,
+                y: 40,
+                width: 400,
+                height: 400,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                groupId: null,
+                cornerRadius: 0,
+                mask: 'none' as const,
+                frameColor: '#141311',
+                frameWidth: 0,
+                filters: { blur: 0, brightness: 0, contrast: 0, saturation: 0, noise: 0 },
+                shadowColor: '',
+                shadowBlur: 0,
+              },
+              ...slide.objects,
+            ],
+          }
+        : { ...slide, objects: slide.objects.filter((object) => object.type !== 'image') },
+    )
+    const fixed = copyPhotoOntoEverySlide({ ...bare, slides })
+    expect(fixed.slides.length).toBeGreaterThan(2)
+    for (const slide of fixed.slides) {
+      expect(slide.objects.some((object) => object.type === 'image' && object.assetId === 'photo-1')).toBe(true)
+    }
+  })
+
+  it('gives every template a photo on every slide', () => {
+    const sourceSlides = packBlocks(parseSource('# Обложка\n\nТекст\n\n---\n# Середина\n\nЕщё\n\n---\n# Конец\n\nФинал'), 800)
+    for (const template of TEMPLATES) {
+      const document = materialize({
+        formatId: 'ig-portrait',
+        width: 1080,
+        height: 1350,
+        templateId: template.id,
+        sourceRaw: '',
+        sourceSlides,
+        imageAssetIds: ['photo-1'],
+      })
+      for (const [index, slide] of document.slides.entries()) {
+        const present = slide.objects.some((object) => object.type === 'image' && object.assetId === 'photo-1')
+        expect(present, `${template.id} slide ${index}`).toBe(true)
+      }
+    }
   })
 })

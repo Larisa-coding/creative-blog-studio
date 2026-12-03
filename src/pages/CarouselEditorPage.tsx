@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { getProject, putAsset, renameProject, saveProject } from '@/database/projects'
-import { materialize } from '@/features/carousel/buildDocument'
+import { copyPhotoOntoEverySlide, materialize } from '@/features/carousel/buildDocument'
 import { TEMPLATES, templateById } from '@/features/carousel/catalog'
 import {
   alignObjects,
@@ -53,7 +53,9 @@ export const CarouselEditorPage = () => {
     void getProject(projectId).then((record) => {
       if (!record || record.kind !== 'carousel') return
       setName(record.name)
-      setDoc(record.document as CarouselDocument)
+      const loaded = copyPhotoOntoEverySlide(record.document as CarouselDocument)
+      setDoc(loaded)
+      if (loaded !== record.document) setSaved(false)
     })
   }, [projectId])
 

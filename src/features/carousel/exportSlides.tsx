@@ -1,6 +1,7 @@
 import type Konva from 'konva'
 import { createRoot } from 'react-dom/client'
 import JSZip from 'jszip'
+import { copyPhotoOntoEverySlide } from '@/features/carousel/buildDocument'
 import { buildPdf } from '@/features/carousel/pdf'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import type { CarouselDocument } from '@/types/scene'
@@ -54,11 +55,12 @@ export const exportCarousel = async (
   onlyIndex?: number,
   imageSources?: Record<string, string>,
 ): Promise<{ blob: Blob; extension: string; mime: string }> => {
-  const indexes = onlyIndex === undefined ? doc.slides.map((_, index) => index) : [onlyIndex]
+  const ready = copyPhotoOntoEverySlide(doc)
+  const indexes = onlyIndex === undefined ? ready.slides.map((_, index) => index) : [onlyIndex]
   if (kind === 'pdf') {
     const pages = []
     for (const index of indexes) {
-      const blob = await renderSlideBlob(doc, index, 'image/jpeg', quality, imageSources)
+      const blob = await renderSlideBlob(ready, index, 'image/jpeg', quality, imageSources)
       pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: doc.width, height: doc.height })
     }
     return { blob: new Blob([buildPdf(pages) as BlobPart], { type: 'application/pdf' }), extension: 'pdf', mime: 'application/pdf' }
@@ -66,14 +68,14 @@ export const exportCarousel = async (
   if (kind === 'zip' || indexes.length > 1) {
     const zip = new JSZip()
     for (const index of indexes) {
-      const blob = await renderSlideBlob(doc, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, imageSources)
+      const blob = await renderSlideBlob(ready, index, kind === 'jpeg' ? 'image/jpeg' : 'image/png', quality, imageSources)
       zip.file(`${String(index + 1).padStart(2, '0')}.${kind === 'jpeg' ? 'jpg' : 'png'}`, blob)
     }
     const blob = await zip.generateAsync({ type: 'blob' })
     return { blob, extension: 'zip', mime: 'application/zip' }
   }
   const mime = kind === 'jpeg' ? 'image/jpeg' : 'image/png'
-  const blob = await renderSlideBlob(doc, indexes[0] ?? 0, mime, quality, imageSources)
+  const blob = await renderSlideBlob(ready, indexes[0] ?? 0, mime, quality, imageSources)
   return { blob, extension: kind === 'jpeg' ? 'jpg' : 'png', mime }
 }
 
@@ -83,9 +85,10 @@ export const saveSlidePictures = async (
   name: string,
   imageSources?: Record<string, string>,
 ): Promise<'shared' | 'files'> => {
+  const ready = copyPhotoOntoEverySlide(doc)
   const files: File[] = []
-  for (let index = 0; index < doc.slides.length; index += 1) {
-    const blob = await renderSlideBlob(doc, index, 'image/png', quality, imageSources)
+  for (let index = 0; index < ready.slides.length; index += 1) {
+    const blob = await renderSlideBlob(ready, index, 'image/png', quality, imageSources)
     files.push(new File([blob], `${String(index + 1).padStart(2, '0')}.png`, { type: 'image/png' }))
   }
   if (typeof navigator.share === 'function' && navigator.canShare?.({ files })) {

@@ -1,7 +1,7 @@
 import { templateById } from '@/features/carousel/catalog'
 import { composeTemplate, type Palette, type Recipe, type RecipeNode, type Template } from '@/features/carousel/recipe'
 import { charBudget, packBlocks, parseSource, slideCopy } from '@/features/carousel/splitText'
-import type { CarouselDocument, Slide, SourceSlide } from '@/types/scene'
+import type { CarouselDocument, ImageObject, SceneObject, Slide, SourceSlide } from '@/types/scene'
 import { id } from '@/utils/helpers'
 
 type Rel = readonly [number, number, number, number]
@@ -117,6 +117,96 @@ export const materialize = (input: {
     coverPhoto: Boolean(input.coverPhoto && imageAssetIds.length),
     palette: input.palette ?? null,
   }
+}
+
+const photoObject = (
+  assetId: string,
+  box: { x: number; y: number; width: number; height: number },
+): ImageObject => ({
+  id: id(),
+  name: 'Фото',
+  type: 'image',
+  assetId,
+  ...box,
+  rotation: 0,
+  opacity: 1,
+  locked: false,
+  visible: true,
+  groupId: null,
+  cornerRadius: 0,
+  mask: 'none',
+  frameColor: '#141311',
+  frameWidth: Math.max(3, box.width * 0.01),
+  filters: { blur: 0, brightness: 0, contrast: 0, saturation: 0, noise: 0 },
+  shadowColor: '',
+  shadowBlur: 0,
+})
+
+const lowerPoint = (value: number, canvas: number): number => canvas * (0.5 + (value / canvas) * 0.46)
+
+const shiftObject = (object: SceneObject, canvas: number): SceneObject => {
+  if (object.type === 'line') {
+    return {
+      ...object,
+      points: object.points.map((value, index) => (index % 2 === 1 ? lowerPoint(value, canvas) : value)),
+    }
+  }
+  const y = lowerPoint(object.y, canvas)
+  const height = Math.min(object.height * 0.46, Math.max(12, canvas * 0.97 - y))
+  return { ...object, y, height }
+}
+
+const assetIdsIn = (doc: CarouselDocument): string[] => {
+  const ids: string[] = []
+  for (const slide of doc.slides) {
+    for (const object of slide.objects) {
+      if (object.type === 'image' && object.assetId && !ids.includes(object.assetId)) ids.push(object.assetId)
+    }
+  }
+  return ids
+}
+
+export const copyPhotoOntoEverySlide = (doc: CarouselDocument): CarouselDocument => {
+  const ids = assetIdsIn(doc)
+  if (!ids.length) return doc
+  let changed = false
+  const slides = doc.slides.map((slide, index) => {
+    const assetId = ids[index % ids.length] ?? ids[0]
+    if (!assetId) return slide
+    if (slide.objects.some((object) => object.type === 'image' && object.assetId)) return slide
+    const empty = slide.objects.find((object) => object.type === 'image' && !object.assetId)
+    if (empty) {
+      changed = true
+      return {
+        ...slide,
+        objects: slide.objects.map((object) => (object.id === empty.id && object.type === 'image' ? { ...object, assetId } : object)),
+      }
+    }
+    const frame = slide.objects.find((object) => object.type === 'shape' && object.groupId === 'frame')
+    if (frame) {
+      changed = true
+      return {
+        ...slide,
+        objects: slide.objects.map((object) =>
+          object.id === frame.id
+            ? photoObject(assetId, { x: object.x, y: object.y, width: object.width, height: object.height })
+            : object,
+        ),
+      }
+    }
+    changed = true
+    const box = {
+      x: doc.width * 0.06,
+      y: doc.height * 0.05,
+      width: doc.width * 0.88,
+      height: doc.height * 0.42,
+    }
+    return {
+      ...slide,
+      objects: [photoObject(assetId, box), ...slide.objects.map((object) => shiftObject(object, doc.height))],
+    }
+  })
+  return changed ? { ...doc, slides } : doc
 }
 
 export const blankDocument = (width = 1080, height = 1350): CarouselDocument =>
