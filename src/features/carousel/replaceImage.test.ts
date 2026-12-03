@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { materialize } from '@/features/carousel/buildDocument'
-import { replaceImageAsset } from '@/features/carousel/editorActions'
+import { replaceImageAsset, setImageFocus } from '@/features/carousel/editorActions'
 const deck = () =>
   materialize({
     formatId: 'ig-portrait',
@@ -53,5 +53,16 @@ describe('replace image asset', () => {
     const next = replaceImageAsset(mixed, frame.id, 'photo-3')
     expect(next.slides[0]?.objects.find((object) => object.type === 'image' && object.assetId === 'photo-3')).toBeTruthy()
     expect(next.slides[1]?.objects.some((object) => object.type === 'image' && object.assetId === 'photo-2')).toBe(true)
+  })
+
+  it('moves the same photo inside every frame', () => {
+    const document = deck()
+    const frame = document.slides[0]?.objects.find((object) => object.type === 'image')
+    if (!frame || frame.type !== 'image') throw new Error('missing photo')
+    const next = setImageFocus(document, frame.assetId, 0.2, 0)
+    for (const slide of next.slides) {
+      const photo = slide.objects.find((object) => object.type === 'image')
+      expect(photo && photo.type === 'image' ? [photo.focusX, photo.focusY] : []).toEqual([0.2, 0])
+    }
   })
 })

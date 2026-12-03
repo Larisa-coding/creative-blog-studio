@@ -1,5 +1,5 @@
 import type { CarouselDocument, SceneObject, ShapeObject, Slide, StickerName, TextObject } from '@/types/scene'
-import { id } from '@/utils/helpers'
+import { clamp, id } from '@/utils/helpers'
 
 export const patchSlide = (
   doc: CarouselDocument,
@@ -29,11 +29,23 @@ export const replaceImageAsset = (doc: CarouselDocument, objectId: string, nextA
         const sameFrame = object.id === objectId
         const samePhoto = Boolean(previous) && object.assetId === previous
         if (!sameFrame && !samePhoto) return object
-        return { ...object, assetId: nextAssetId }
+        return { ...object, assetId: nextAssetId, focusX: 0.5, focusY: 0.5 }
       }),
     })),
   }
 }
+
+export const setImageFocus = (doc: CarouselDocument, assetId: string, focusX: number, focusY: number): CarouselDocument => ({
+  ...doc,
+  slides: doc.slides.map((slide) => ({
+    ...slide,
+    objects: slide.objects.map((object) =>
+      object.type === 'image' && object.assetId === assetId
+        ? { ...object, focusX: clamp(focusX, 0, 1), focusY: clamp(focusY, 0, 1) }
+        : object,
+    ),
+  })),
+})
 
 export const removeObjects = (doc: CarouselDocument, index: number, ids: string[]): CarouselDocument =>
   patchSlide(doc, index, (slide) => ({

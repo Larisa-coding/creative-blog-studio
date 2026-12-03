@@ -19,6 +19,7 @@ import {
   removeObjects,
   replaceImageAsset,
   replaceObject,
+  setImageFocus,
 } from '@/features/carousel/editorActions'
 import { EFFECTS, activeEffectIds, applyEffect } from '@/features/carousel/effects'
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
@@ -49,6 +50,7 @@ export const CarouselEditorPage = () => {
   const galleryPick = useRef<HTMLInputElement>(null)
   const replaceTarget = useRef<string | null>(null)
   const galleryOpened = useRef(0)
+  const focusBefore = useRef<CarouselDocument | null>(null)
   const [zoom, setZoom] = useState(0.35)
   const [pan, setPan] = useState({ x: 24, y: 24 })
   const [grid, setGrid] = useState(false)
@@ -334,6 +336,31 @@ export const CarouselEditorPage = () => {
   const photoOnSlide = slide?.objects.find((object) => object.type === 'image' && object.assetId)
   const selectedPhoto = selectedObjects.find((object) => object.type === 'image')
   const replacePhotoId = selectedPhoto?.id ?? photoOnSlide?.id
+  const framed = selectedPhoto?.type === 'image' ? selectedPhoto : photoOnSlide?.type === 'image' ? photoOnSlide : null
+
+  const previewFocus = (focusX: number, focusY: number) => {
+    if (!framed) return
+    const assetId = framed.assetId
+    setDoc((current) => (current ? setImageFocus(current, assetId, focusX, focusY) : current))
+    setSaved(false)
+  }
+
+  const beginFocus = () => {
+    focusBefore.current = doc
+  }
+
+  const endFocus = () => {
+    const origin = focusBefore.current
+    focusBefore.current = null
+    if (!origin) return
+    setPast((items) => [...items.slice(-40), origin])
+    setFuture([])
+  }
+
+  const placeFocus = (focusX: number, focusY: number) => {
+    if (!framed) return
+    commit(setImageFocus(doc, framed.assetId, focusX, focusY))
+  }
 
   return (
     <div className="grid min-h-[calc(100vh-57px)] lg:grid-cols-[240px_1fr_280px]">
@@ -457,6 +484,46 @@ export const CarouselEditorPage = () => {
             onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
           />
         </div>
+        {framed && (
+          <div className="mx-auto mt-3 w-full max-w-sm space-y-2 text-xs">
+            <p className="text-muted">Кадр фото. Сдвиньте, чтобы лицо осталось в рамке, а лишнее ушло за край. Так же на всех слайдах с этим фото.</p>
+            <label className="block">
+              Верх — низ
+              <input
+                className="mt-1 block w-full"
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                aria-label="Сдвиг кадра по вертикали"
+                value={framed.focusY ?? 0.5}
+                onPointerDown={beginFocus}
+                onPointerUp={endFocus}
+                onChange={(event) => previewFocus(framed.focusX ?? 0.5, Number(event.target.value))}
+              />
+            </label>
+            <label className="block">
+              Лево — право
+              <input
+                className="mt-1 block w-full"
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                aria-label="Сдвиг кадра по горизонтали"
+                value={framed.focusX ?? 0.5}
+                onPointerDown={beginFocus}
+                onPointerUp={endFocus}
+                onChange={(event) => previewFocus(Number(event.target.value), framed.focusY ?? 0.5)}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button tone="ghost" onClick={() => placeFocus(framed.focusX ?? 0.5, 0)}>Верх</Button>
+              <Button tone="ghost" onClick={() => placeFocus(0.5, 0.5)}>Центр</Button>
+              <Button tone="ghost" onClick={() => placeFocus(framed.focusX ?? 0.5, 1)}>Низ</Button>
+            </div>
+          </div>
+        )}
         <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
           <Button tone="paper" onClick={saveDocumentPdf}>Скачать PDF</Button>
           <Button tone="paper" onClick={savePictures}>Скачать слайды</Button>
