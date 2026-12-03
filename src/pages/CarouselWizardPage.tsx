@@ -8,7 +8,7 @@ import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
 import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
-import { exportCarousel } from '@/features/carousel/exportSlides'
+import { exportCarousel, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { slideCopy } from '@/features/carousel/splitText'
 import { SlideStage } from '@/features/carousel/SlideStage'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
@@ -205,7 +205,7 @@ export const CarouselWizardPage = () => {
                   />
                 </label>
                 <p className="text-xs text-muted">
-                  Текст по теме пишет бесплатная модель. На сервер уходят только тема и слова. Фото остаётся на телефоне. Если сеть недоступна, текст соберётся на устройстве.
+                  Текст по теме собирается на устройстве. Тема и слова никуда не отправляются. Фото остаётся на телефоне.
                 </p>
               </>
             )}
@@ -240,7 +240,7 @@ export const CarouselWizardPage = () => {
       {step === 2 && mode !== 'blank' && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-muted">
-            По теме «{topic.trim() || 'ваш материал'}». {mode === 'template' ? 'Ваш текст разложен по четырём стилям.' : draftSource === 'model' ? 'Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.' : 'Сеть модели не ответила, текст собран на устройстве по теме и словам.'}
+            По теме «{topic.trim() || 'ваш материал'}». {mode === 'template' ? 'Ваш текст разложен по четырём стилям.' : 'Текст собран на устройстве по теме и словам.'}
           </p>
           <div className="flex gap-2 overflow-x-auto">
             {FORMATS.filter((item) => item.id !== 'custom').map((item) => (
@@ -265,7 +265,16 @@ export const CarouselWizardPage = () => {
                 </Button>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <Button tone="ghost" onClick={() => void saveProposal(proposal, 'pdf', urls)}>Скачать PDF</Button>
-                  <Button tone="ghost" onClick={() => void saveProposal(proposal, 'zip', urls)}>Скачать слайды</Button>
+                  <div className="lg:hidden">
+                    <Button tone="ghost" className="w-full" onClick={() => void saveProposalPictures(proposal, urls)}>
+                      Скачать слайды
+                    </Button>
+                  </div>
+                  <div className="hidden lg:block">
+                    <Button tone="ghost" className="w-full" onClick={() => void saveProposal(proposal, 'zip', urls)}>
+                      Скачать слайды
+                    </Button>
+                  </div>
                 </div>
               </article>
             ))}
@@ -292,6 +301,16 @@ export const CarouselWizardPage = () => {
       </div>
     </div>
   )
+}
+
+const saveProposalPictures = async (proposal: CarouselProposal, imageSources: Record<string, string>) => {
+  try {
+    const mode = await saveSlidePictures(proposal.document, 0.92, proposal.name, imageSources)
+    if (mode === 'files') toast('Слайды сохраняются картинками по очереди')
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    toast.error(error instanceof Error ? error.message : 'Не удалось скачать')
+  }
 }
 
 const saveProposal = async (proposal: CarouselProposal, kind: 'pdf' | 'zip', imageSources: Record<string, string>) => {
