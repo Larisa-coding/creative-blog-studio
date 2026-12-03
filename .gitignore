@@ -11,6 +11,7 @@ coverage
 .dev.vars.*
 !.dev.vars.example
 cloudflare.local
+cloudflare/keys.txt
 .wrangler/
 *.log
 .DS_Store

@@ -45,4 +45,4 @@ COOP и COEP не включены. SharedArrayBuffer для этого прод
 
 Не добавляйте токены Hugging Face в клиент: модели качаются публично.
 
-Токен Cloudflare и Account ID вписываются в `cloudflare/ключи.txt`. Для `wrangler dev` файл копируется в `.dev.vars`. После публикации те же значения записываются секретами Worker. Их нельзя класть в `.env`, в переменные `VITE_` и в код React. Пошаговая настройка — в README, раздел «Workers AI».
+Токен Cloudflare и Account ID вписываются в `cloudflare/keys.txt`. Этот файл не коммитится. Для `wrangler dev` он копируется в `.dev.vars`. После публикации те же значения записываются секретами Worker. Их нельзя класть в `.env`, в переменные `VITE_` и в код React. Пошаговая настройка — в README, раздел «Workers AI».
