@@ -103,37 +103,15 @@ const splitSentences = (text: string): string[] => {
 const splitOversized = (text: string, budget: number): string[] => {
   if (text.length <= budget) return [text]
   const sentences = splitSentences(text)
-  if (sentences.length > 1) {
-    return sentences.flatMap((sentence) => splitOversized(sentence, budget))
-  }
-  const clauses = text.split(/(?<=[,;:])\s+/u).map((part) => part.trim()).filter(Boolean)
-  if (clauses.length > 1) {
-    const chunks: string[] = []
-    let current = ''
-    for (const clause of clauses) {
-      if (current && current.length + clause.length + 1 > budget) {
-        chunks.push(current)
-        current = clause
-      } else {
-        current = current ? `${current} ${clause}` : clause
-      }
-    }
-    if (current) chunks.push(current)
-    return chunks.flatMap((chunk) => (chunk.length > budget * 1.4 ? splitWords(chunk, budget) : [chunk]))
-  }
-  return splitWords(text, budget)
-}
-
-const splitWords = (text: string, budget: number): string[] => {
-  const words = text.split(/\s+/)
+  if (sentences.length < 2) return [text]
   const chunks: string[] = []
   let current = ''
-  for (const word of words) {
-    if (current && current.length + word.length + 1 > budget) {
+  for (const sentence of sentences) {
+    if (current && current.length + sentence.length + 1 > budget) {
       chunks.push(current)
-      current = word
+      current = sentence
     } else {
-      current = current ? `${current} ${word}` : word
+      current = current ? `${current} ${sentence}` : sentence
     }
   }
   if (current) chunks.push(current)
