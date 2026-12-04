@@ -1,4 +1,4 @@
-import { fitTextToBox } from '@/features/carousel/fitText'
+import { boxCapacity, fitTextToBox, wrapsWithin } from '@/features/carousel/fitText'
 import type { Slide, SlideBackground, StickerName, TextObject, TextRole } from '@/types/scene'
 import { id } from '@/utils/helpers'
 
@@ -117,6 +117,24 @@ const boxOf = (box: Rel, width: number, height: number) => ({
   height: box[3] * height,
 })
 
+const fitPage = (
+  text: string,
+  box: { width: number; height: number },
+  fontSize: number,
+  lineHeight: number,
+  em: number,
+  letterSpacing: number,
+) => {
+  let size = fontSize
+  const floor = Math.max(14, fontSize * 0.55)
+  while (size > floor) {
+    const { lines, chars } = boxCapacity(box, size, lineHeight, em, letterSpacing)
+    if (wrapsWithin(text, chars, lines)) break
+    size -= 1
+  }
+  return { text, fontSize: size }
+}
+
 const copyFor = (role: TextRole, input: ComposeInput, fallbackKicker: string): string => {
   if (role === 'kicker') return input.kicker || (input.role === 'cover' ? fallbackKicker : '')
   if (role === 'title') return input.title
@@ -151,7 +169,7 @@ export const composeTemplate = (template: Template, input: ComposeInput): Slide 
       const base = node.size * input.width
       const lineHeight = node.line ?? (node.role === 'body' ? 1.35 : 1.02)
       const fitted = node.role === 'page'
-        ? { text, fontSize: base }
+        ? fitPage(text, box, base, lineHeight, node.face === 'display' ? 0.7 : 0.55, node.track ?? 0)
         : fitTextToBox({
             text,
             box,
