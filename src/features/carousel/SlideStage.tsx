@@ -28,6 +28,8 @@ type SlideStageProps = {
   onChange?: (object: SceneObject, commit: boolean) => void
   onReplaceImage?: (objectId: string) => void
   onZoomPan?: (zoom: number, pan: { x: number; y: number }) => void
+  bleed?: number
+  allowDrag?: boolean
 }
 
 type ImageStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -144,9 +146,11 @@ const SceneImage = ({
   directSrc,
   mediaKey,
   onSettle,
+  allowDrag = true,
 }: {
   object: ImageObject
   events?: NodeEvents
+  allowDrag?: boolean
   directSrc?: string
   mediaKey?: string
   onSettle?: (objectId: string) => void
@@ -215,14 +219,14 @@ const SceneImage = ({
       contrast={object.filters.contrast}
       saturation={object.filters.saturation}
       noise={object.filters.noise}
-      draggable={!object.locked}
+      draggable={!object.locked && allowDrag}
       listening={!object.locked}
       {...events}
     />
   )
 }
 
-const TextNode = ({ object, events }: { object: TextObject; events?: NodeEvents }) => (
+const TextNode = ({ object, events, allowDrag = true }: { object: TextObject; events?: NodeEvents; allowDrag?: boolean }) => (
   <Text
     id={object.id}
     name="object"
@@ -246,7 +250,7 @@ const TextNode = ({ object, events }: { object: TextObject; events?: NodeEvents 
     shadowBlur={object.shadowBlur}
     shadowOffsetX={object.shadowOffsetX}
     shadowOffsetY={object.shadowOffsetY}
-    draggable={!object.locked}
+    draggable={!object.locked && allowDrag}
     listening={!object.locked}
     wrap="word"
     {...events}
@@ -281,6 +285,8 @@ export const SlideStage = ({
   onChange,
   onReplaceImage,
   onZoomPan,
+  bleed = 80,
+  allowDrag = true,
 }: SlideStageProps) => {
   const transformer = useRef<Konva.Transformer>(null)
   const stageRef = useRef<Konva.Stage>(null)
@@ -386,8 +392,8 @@ export const SlideStage = ({
         stageRef.current = node
         onStage?.(node)
       }}
-      width={mode === 'export' ? width : Math.max(width * zoom + 80, 320)}
-      height={mode === 'export' ? height : Math.max(height * zoom + 80, 320)}
+      width={mode === 'export' ? width : Math.max(width * zoom + bleed, 280)}
+      height={mode === 'export' ? height : Math.max(height * zoom + bleed, 280)}
       scaleX={mode === 'export' ? 1 : zoom}
       scaleY={mode === 'export' ? 1 : zoom}
       x={mode === 'export' ? 0 : pan.x}
@@ -457,7 +463,7 @@ export const SlideStage = ({
             onDragEnd: (event: Konva.KonvaEventObject<DragEvent>) => onChange?.(readNode(object, event.target), true),
             onTransformEnd: (event: Konva.KonvaEventObject<Event>) => onChange?.(readNode(object, event.target), true),
           }
-          if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} />
+          if (object.type === 'text') return <TextNode key={object.id} object={object} events={common} allowDrag={allowDrag} />
           if (object.type === 'image') {
             const replace =
               mode === 'edit' && onReplaceImage
@@ -492,6 +498,7 @@ export const SlideStage = ({
                 directSrc={imageSources?.[object.assetId]}
                 mediaKey={mediaKey}
                 onSettle={markImage}
+                allowDrag={allowDrag}
               />
             )
           }
@@ -514,7 +521,7 @@ export const SlideStage = ({
                 stroke={object.stroke}
                 strokeWidth={object.strokeWidth}
                 opacity={object.opacity}
-                draggable={!object.locked}
+                draggable={!object.locked && allowDrag}
                 listening={!object.locked}
                 {...common}
               />
@@ -535,7 +542,7 @@ export const SlideStage = ({
                 stroke={object.stroke}
                 strokeWidth={object.strokeWidth}
                 opacity={object.opacity}
-                draggable={!object.locked}
+                draggable={!object.locked && allowDrag}
                 listening={!object.locked}
                 {...common}
               />
@@ -557,7 +564,7 @@ export const SlideStage = ({
                 stroke={object.stroke}
                 strokeWidth={object.strokeWidth}
                 opacity={object.opacity}
-                draggable={!object.locked}
+                draggable={!object.locked && allowDrag}
                 listening={!object.locked}
                 {...common}
               />
@@ -573,7 +580,7 @@ export const SlideStage = ({
                 stroke={object.stroke}
                 strokeWidth={object.strokeWidth}
                 opacity={object.opacity}
-                draggable={!object.locked}
+                draggable={!object.locked && allowDrag}
                 listening={!object.locked}
                 {...common}
               />
@@ -592,7 +599,7 @@ export const SlideStage = ({
                 stroke={object.fill}
                 strokeWidth={Math.max(4, object.width * 0.08)}
                 rotation={object.rotation}
-                draggable={!object.locked}
+                draggable={!object.locked && allowDrag}
                 {...common}
               />
             )
@@ -611,7 +618,7 @@ export const SlideStage = ({
               scaleY={object.height / 100}
               rotation={object.rotation}
               fill={object.fill}
-              draggable={!object.locked}
+              draggable={!object.locked && allowDrag}
               {...common}
             />
           )

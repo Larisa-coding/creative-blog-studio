@@ -25,6 +25,7 @@ export const emptyReel = (): ReelDocument => ({
   endLine: '',
   look: 'karaoke',
   retouch: 0.22,
+  subtitles: true,
 })
 
 export const normalizeReel = (document: ReelDocument): ReelDocument => ({
@@ -35,6 +36,7 @@ export const normalizeReel = (document: ReelDocument): ReelDocument => ({
   endLine: document.endLine ?? '',
   look: document.look ?? 'karaoke',
   retouch: Math.min(1, Math.max(0, document.retouch ?? 0.22)),
+  subtitles: document.subtitles !== false,
 })
 
 export const sourceDuration = (source: ReelSource): number => Math.max(0, source.trimEnd - source.trimStart)

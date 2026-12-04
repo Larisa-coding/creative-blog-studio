@@ -46,6 +46,8 @@ describe('reel copy and looks', () => {
     expect(previewFilter('natural', 0)).not.toContain('blur')
     expect(previewFilter('natural', 0.3)).toContain('blur')
     expect(normalizeReel({ ...emptyReel(), retouch: 4 }).retouch).toBe(1)
+    expect(normalizeReel(emptyReel()).subtitles).toBe(true)
+    expect(normalizeReel({ ...emptyReel(), subtitles: false }).subtitles).toBe(false)
   })
 
   it('spreads caption words across the clip', () => {

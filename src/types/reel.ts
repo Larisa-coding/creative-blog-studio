@@ -142,6 +142,7 @@ export type ReelDocument = {
   endLine: string
   look: ReelLookId
   retouch: number
+  subtitles: boolean
 }
 
 export const defaultVoice = (): VoiceSettings => ({
