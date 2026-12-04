@@ -135,10 +135,13 @@ export const CarouselEditorPage = () => {
     const node = frameRef.current
     if (!node || !frameWidth) return
     const fit = () => {
-      const narrow = window.innerWidth < 1024
+      const layout = document.documentElement.clientWidth
+      const narrow = layout < 1024
       setPinned(narrow)
       if (!narrow) return
-      setZoom(Math.max(0.16, (node.clientWidth - 8) / frameWidth))
+      const available = Math.min(node.clientWidth || layout, layout)
+      const fitted = Math.max(0.12, (available - 8) / frameWidth)
+      setZoom((current) => (frameWidth * current > available - 8 ? fitted : current))
       setPan({ x: 0, y: 0 })
     }
     fit()
@@ -211,6 +214,20 @@ export const CarouselEditorPage = () => {
   }, [doc, selected, slideIndex, commit, undo])
 
   if (!doc || !slide) return <p className="p-8 text-muted">{t('Загружаем проект…', 'Loading the project…')}</p>
+
+  const fittedZoom = () => {
+    const layout = document.documentElement.clientWidth
+    const room = Math.min(frameRef.current?.clientWidth || layout, layout)
+    return Math.max(0.12, (room - 8) / doc.width)
+  }
+
+  const handleZoomIn = () => {
+    setZoom((value) => Math.min(pinned ? fittedZoom() : 1.5, value + 0.1))
+  }
+
+  const handleZoomOut = () => {
+    setZoom((value) => Math.max(0.12, value - 0.1))
+  }
 
   const updateSelected = (patch: Partial<SceneObject>) => {
     commit(
@@ -501,8 +518,8 @@ export const CarouselEditorPage = () => {
     .sort((left, right) => textRank(left.role) - textRank(right.role))
 
   return (
-    <div className="grid min-h-[calc(100vh-57px)] max-w-full overflow-x-clip lg:grid-cols-[240px_1fr_280px]">
-      <aside className="border-r border-line p-3">
+    <div className="grid min-h-[calc(100vh-57px)] min-w-0 max-w-full overflow-x-clip lg:grid-cols-[240px_minmax(0,1fr)_280px]">
+      <aside className="min-w-0 border-r border-line p-3">
         <input
           className="w-full bg-transparent font-display text-lg outline-none"
           value={name}
@@ -553,7 +570,7 @@ export const CarouselEditorPage = () => {
           </Button>
         </div>
       </aside>
-      <section ref={frameRef} className="relative max-w-full overflow-x-clip overflow-y-auto overscroll-x-none bg-graphite">
+      <section ref={frameRef} className="relative min-w-0 max-w-full overflow-x-clip overflow-y-auto overscroll-x-none bg-graphite">
         <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-line bg-ink/90 p-2">
           <Button tone="paper" disabled={past.length === 0} aria-label={t('Отменить последнее действие', 'Undo the last action')} onClick={undo}>
             {t('Отменить', 'Undo')}
@@ -586,12 +603,8 @@ export const CarouselEditorPage = () => {
           <Button tone={decorAll ? 'ghost' : 'paper'} aria-pressed={!decorAll} onClick={() => setDecorAll(false)}>{t('Этот слайд', 'This slide')}</Button>
           <Button tone={decorAll ? 'paper' : 'ghost'} aria-pressed={decorAll} onClick={() => setDecorAll(true)}>{t('Все слайды', 'All slides')}</Button>
           <Button tone={activeEffectIds(slide, selectedObjects).includes('grid') ? 'signal' : 'ghost'} aria-pressed={activeEffectIds(slide, selectedObjects).includes('grid')} onClick={() => commit(applyEffect(doc, decorAll ? doc.slides.map((item) => item.id) : [slide.id], 'grid', selectedObjects))}>{t('Сетка', 'Grid')}</Button>
-          {pinned ? null : (
-            <>
-              <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
-              <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
-            </>
-          )}
+          <Button tone="ghost" aria-label={t('Приблизить', 'Zoom in')} onClick={handleZoomIn}>+</Button>
+          <Button tone="ghost" aria-label={t('Отдалить', 'Zoom out')} onClick={handleZoomOut}>−</Button>
         </div>
         <input
           ref={galleryPick}
@@ -603,7 +616,7 @@ export const CarouselEditorPage = () => {
           onChange={handleGallery}
         />
         <div
-          className="max-w-full touch-pan-y overflow-hidden p-1 lg:p-4"
+          className="mx-auto w-full min-w-0 max-w-full touch-manipulation overflow-hidden p-1 lg:p-4"
           role="application"
           aria-label={t('Холст карусели', 'Carousel canvas')}
           onPointerDown={handleSwipeStart}
@@ -698,7 +711,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" className="col-span-2" onClick={openReel}>{t('Сделать рилс', 'Make a Reel')}</Button>
         </div>
       </section>
-      <aside className="border-l border-line p-3 text-sm">
+      <aside className="min-w-0 border-l border-line p-3 text-sm">
         <div className="hidden grid-cols-2 gap-2 lg:grid">
           <Button tone="paper" onClick={saveDocumentPdf}>{t('Скачать PDF', 'Download PDF')}</Button>
           <Button tone="paper" onClick={() => exportAs('zip')}>{t('Скачать слайды', 'Download slides')}</Button>
