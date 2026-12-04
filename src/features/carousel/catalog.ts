@@ -27,7 +27,7 @@ const BLURB: Record<string, string> = {
   'editorial-quote': 'Тихая цитата по центру, как колонка в журнале.',
   'brutal-stamp': 'Жёлтый плакат со штампом и жирным заголовком.',
   'brutal-split': 'Чёрный верх и светлый низ, заголовок режется пополам.',
-  'swiss-index': 'Крупный номер сверху, текст стоит в колонке.',
+  'swiss-index': 'Сетка и огромный номер, текст стоит в колонке.',
   'swiss-modular': 'Плотные модули, как швейцарский плакат.',
   'minimal-center': 'Почти пустой лист и одна фраза по центру.',
   'minimal-baseline': 'Одна линия и короткий текст у нижнего края.',
@@ -279,7 +279,7 @@ export const TEMPLATES: Template[] = [
     pal('#f5f5f2', '#111111', '#e10600', '#6e6e6e', '#ffffff', '#deded8'),
     fonts('Unbounded', 'IBM Plex Sans', 'IBM Plex Mono'),
     recipe('$paper', [
-      { k: 'text', role: 'page', box: [0.06, 0.04, 0.88, 0.16], face: 'display', size: 0.11, color: '$alt' },
+      { k: 'text', role: 'page', box: [-0.02, 0.02, 0.7, 0.28], face: 'display', size: 0.22, color: '$alt' },
       { k: 'line', a: [0.08, 0.34], b: [0.92, 0.34], color: '$ink', w: 1 },
       { k: 'text', role: 'kicker', box: [0.08, 0.36, 0.4, 0.04], face: 'mono', size: 0.02, color: '$accent' },
       { k: 'text', role: 'title', box: [0.08, 0.42, 0.84, 0.28], face: 'display', size: 0.07, color: '$ink' },
@@ -288,12 +288,12 @@ export const TEMPLATES: Template[] = [
     recipe('$paper', [
       { k: 'line', a: [0.33, 0.08], b: [0.33, 0.92], color: '$alt', w: 1 },
       { k: 'line', a: [0.66, 0.08], b: [0.66, 0.92], color: '$alt', w: 1 },
-      { k: 'text', role: 'page', box: [0.06, 0.06, 0.26, 0.1], face: 'display', size: 0.034, color: '$accent' },
+      { k: 'text', role: 'page', box: [0.06, 0.06, 0.24, 0.08], face: 'display', size: 0.05, color: '$accent' },
       { k: 'text', role: 'title', box: [0.36, 0.16, 0.56, 0.28], face: 'display', size: 0.05, color: '$ink' },
       { k: 'text', role: 'body', box: [0.36, 0.48, 0.56, 0.38], face: 'body', size: 0.026, color: '$ink' },
     ]),
     recipe('$ink', [
-      { k: 'text', role: 'page', box: [0.06, 0.08, 0.88, 0.12], face: 'display', size: 0.075, color: '$accent' },
+      { k: 'text', role: 'page', box: [0.06, 0.08, 0.8, 0.16], face: 'display', size: 0.12, color: '$accent' },
       { k: 'text', role: 'title', box: [0.06, 0.36, 0.86, 0.28], face: 'display', size: 0.06, color: '$paper' },
       { k: 'text', role: 'body', box: [0.06, 0.7, 0.7, 0.16], face: 'body', size: 0.026, color: '$paper' },
     ]),
