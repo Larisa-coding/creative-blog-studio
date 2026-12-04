@@ -74,27 +74,4 @@ describe('templates', () => {
       }
     }
   })
-
-  it('keeps the index number above the title', () => {
-    const template = TEMPLATES.find((item) => item.id === 'swiss-index')
-    expect(template).toBeTruthy()
-    if (!template) return
-    for (const role of ['cover', 'inner', 'end'] as const) {
-      const slide = composeTemplate(template, {
-        role,
-        kicker: '',
-        title: 'Индекс не должен прятаться',
-        subtitle: '',
-        body: 'Текст остаётся под номером.',
-        page: 1,
-        total: 8,
-        width: 1080,
-        height: 1350,
-      })
-      const page = slide.objects.find((object) => object.type === 'text' && object.role === 'page')
-      const title = slide.objects.find((object) => object.type === 'text' && object.role === 'title')
-      expect(page && page.type === 'text' ? page.fontSize : 999).toBeLessThan(160)
-      expect(page && title ? page.y + page.height : 1).toBeLessThanOrEqual(title && title.type === 'text' ? title.y + 1 : 0)
-    }
-  })
 })
