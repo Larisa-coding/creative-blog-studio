@@ -53,8 +53,11 @@ export const CarouselEditorPage = () => {
   const replaceTarget = useRef<string | null>(null)
   const galleryOpened = useRef(0)
   const focusBefore = useRef<CarouselDocument | null>(null)
-  const [zoom, setZoom] = useState(0.35)
+  const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 1024 ? Math.max(0.18, (window.innerWidth - 24) / 1080) : 0.35))
   const [pan, setPan] = useState({ x: 24, y: 24 })
+  const [pinned, setPinned] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024)
+  const frameRef = useRef<HTMLElement>(null)
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
   const [grid, setGrid] = useState(false)
   const [saved, setSaved] = useState(true)
   const [quality, setQuality] = useState(0.92)
@@ -102,6 +105,43 @@ export const CarouselEditorPage = () => {
     if (!field || document.activeElement === field) return
     field.scrollIntoView({ block: 'nearest' })
   }, [doc, slideIndex, selected])
+
+  const frameWidth = doc?.width
+  useEffect(() => {
+    const node = frameRef.current
+    if (!node || !frameWidth) return
+    const fit = () => {
+      const narrow = window.innerWidth < 1024
+      setPinned(narrow)
+      if (!narrow) return
+      setZoom(Math.max(0.16, (node.clientWidth - 8) / frameWidth))
+      setPan({ x: 0, y: 0 })
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(node)
+    window.addEventListener('resize', fit)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', fit)
+    }
+  }, [frameWidth])
+
+  const handleSwipeStart = (event: React.PointerEvent) => {
+    if (window.innerWidth >= 1024) return
+    swipeStart.current = { x: event.clientX, y: event.clientY }
+  }
+
+  const handleSwipeEnd = (event: React.PointerEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || !doc || window.innerWidth >= 1024) return
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return
+    setSlideIndex((index) => (dx < 0 ? Math.min(doc.slides.length - 1, index + 1) : Math.max(0, index - 1)))
+    setSelected([])
+  }
 
   const slide = doc?.slides[slideIndex]
   const selectedObjects = useMemo(
@@ -422,7 +462,7 @@ export const CarouselEditorPage = () => {
     .sort((left, right) => textRank(left.role) - textRank(right.role))
 
   return (
-    <div className="grid min-h-[calc(100vh-57px)] lg:grid-cols-[240px_1fr_280px]">
+    <div className="grid min-h-[calc(100vh-57px)] max-w-full overflow-x-clip lg:grid-cols-[240px_1fr_280px]">
       <aside className="border-r border-line p-3">
         <input
           className="w-full bg-transparent font-display text-lg outline-none"
@@ -474,7 +514,7 @@ export const CarouselEditorPage = () => {
           </Button>
         </div>
       </aside>
-      <section className="relative overflow-auto bg-graphite">
+      <section ref={frameRef} className="relative max-w-full overflow-x-clip overflow-y-auto overscroll-x-none bg-graphite">
         <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-line bg-ink/90 p-2">
           <Button tone="ghost" onClick={() => add(createText(doc))}>{t('Текст', 'Text')}</Button>
           <Button tone="ghost" aria-expanded={picker === 'shape'} onClick={() => setPicker((current) => (current === 'shape' ? null : 'shape'))}>{t('Фигура', 'Shape')}</Button>
@@ -502,8 +542,12 @@ export const CarouselEditorPage = () => {
             </div>
           )}
           <Button tone="ghost" onClick={() => setGrid((value) => !value)}>{t('Сетка', 'Grid')}</Button>
-          <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
-          <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
+          {pinned ? null : (
+            <>
+              <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
+              <Button tone="ghost" onClick={() => setZoom((value) => Math.max(0.15, value - 0.1))}>−</Button>
+            </>
+          )}
         </div>
         <input
           ref={galleryPick}
@@ -514,24 +558,37 @@ export const CarouselEditorPage = () => {
           tabIndex={-1}
           onChange={handleGallery}
         />
-        <div className="p-4" role="application" aria-label={t('Холст карусели', 'Carousel canvas')}>
+        <div
+          className="max-w-full touch-pan-y overflow-hidden p-1 lg:p-4"
+          role="application"
+          aria-label={t('Холст карусели', 'Carousel canvas')}
+          onPointerDown={handleSwipeStart}
+          onPointerUp={handleSwipeEnd}
+          onPointerCancel={() => {
+            swipeStart.current = null
+          }}
+        >
           <SlideStage
             slide={slide}
             width={doc.width}
             height={doc.height}
             zoom={zoom}
-            pan={pan}
+            pan={pinned ? { x: 0, y: 0 } : pan}
+            bleed={pinned ? 0 : 80}
+            allowDrag={!pinned}
             selectedIds={selected}
             showGrid={grid}
             onSelect={setSelected}
             onReplaceImage={openGallery}
             onZoomPan={(nextZoom, nextPan) => {
+              if (window.innerWidth < 1024) return
               setZoom(nextZoom)
               setPan(nextPan)
             }}
             onChange={(object) => commit(replaceObject(doc, slideIndex, object))}
           />
         </div>
+        {pinned ? <p className="px-4 pb-2 text-center text-xs text-muted">{t('Смахните влево или вправо, чтобы сменить слайд', 'Swipe left or right to change the slide')}</p> : null}
         <div className="mx-auto w-full max-w-sm space-y-3 px-4 pb-4">
           <p className="text-xs text-paper">{t('Текст этого слайда. Меняется сразу на картинке.', 'Text on this slide. It changes on the picture as you type.')}</p>
           {slideTexts.map((object, index) => (

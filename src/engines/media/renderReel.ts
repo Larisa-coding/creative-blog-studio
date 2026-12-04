@@ -45,6 +45,7 @@ export type RenderRequest = {
   hook: string
   endLine: string
   retouch: number
+  subtitles?: boolean
   quality: RenderQuality
   signal: AbortSignal
   onProgress: (progress: number, label: string) => void
@@ -429,7 +430,7 @@ export const renderReel = async (request: RenderRequest): Promise<RenderOutput> 
           context.fillStyle = '#141311'
           context.fillRect(0, 0, request.width, request.height)
         }
-        paintSubtitles(context, request, segment, outputCursor, outputCursor + local)
+        if (request.subtitles !== false) paintSubtitles(context, request, segment, outputCursor, outputCursor + local)
         const shownAt = outputCursor + local
         if (request.hook && shownAt < 1.7) paintTitleCard(context, request.hook, request.width, request.height, 'top')
         if (request.endLine && duration - shownAt < 2) paintTitleCard(context, request.endLine, request.width, request.height, 'bottom')

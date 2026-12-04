@@ -200,7 +200,7 @@ export const ReelsEditorPage = () => {
     setDoc((current) => (current ? recipe(current) : current))
   }
 
-  const montage = async () => {
+  const montage = async (mode: 'plain' | 'creative') => {
     if (!doc) return
     if (job.running) {
       toast.error(t('Уже идёт обработка', 'Something is already processing'))
@@ -242,7 +242,7 @@ export const ReelsEditorPage = () => {
             speech: shifted,
             transcript: source.id === doc.sources[0]?.id ? doc.transcript : null,
             intensity: doc.intensity,
-            inserts: doc.inserts,
+            inserts: mode === 'creative',
           }),
         )
       }
@@ -257,9 +257,14 @@ export const ReelsEditorPage = () => {
           return { ...segment, text: line.text, words: line.words, kind: 'speech', timing: 'estimated' }
         })
       }
-      update((current) => ({ ...current, segments }))
+      update((current) => ({
+        ...current,
+        segments,
+        inserts: mode === 'creative',
+        retouch: mode === 'plain' ? Math.max(current.retouch, 0.42) : current.retouch,
+      }))
       job.finish()
-      toast.success(t('Монтажный план готов', 'The edit plan is ready'))
+      toast.success(mode === 'creative' ? t('Креативный план готов', 'The creative plan is ready') : t('Чистый план готов', 'The clean plan is ready'))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
       else job.fail(error instanceof Error ? error.message : t('Монтаж остановился', 'The edit stopped'))
@@ -404,6 +409,7 @@ export const ReelsEditorPage = () => {
         hook: doc.hook,
         endLine: doc.endLine,
         retouch: doc.retouch,
+        subtitles: doc.subtitles !== false,
         watermark: entitlements.watermarkVideo,
         quality: mode === 'performance' ? 'high' : 'medium',
         signal: controller.signal,
@@ -492,7 +498,7 @@ export const ReelsEditorPage = () => {
   if (!doc) return <p className="p-8 text-muted">{t('Загружаем ролик…', 'Loading the reel…')}</p>
 
   return (
-    <div className="grid min-w-0 gap-4 overflow-x-clip px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
+    <div className="grid min-w-0 max-w-full touch-pan-y gap-4 overflow-x-clip overscroll-x-none px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
       <section className="min-w-0">
         <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label={t('Название ролика', 'Reel name')} value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
         <p className="mt-2 text-xs text-muted">
@@ -542,7 +548,7 @@ export const ReelsEditorPage = () => {
           <div className="relative h-full">
             <video ref={videoRef} className="h-full w-full object-cover" playsInline />
             {insertTheme && <canvas ref={insertCanvas} className="absolute inset-0 h-full w-full" aria-hidden />}
-            <div className="pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center">
+            <div className={`pointer-events-none absolute inset-x-0 bottom-[12%] px-4 text-center ${doc.subtitles === false ? 'hidden' : ''}`}>
               {lines.map((line, index) => (
                 <p key={index} className="text-lg font-bold" style={{ fontFamily: (SUBTITLE_STYLES.find((style) => style.id === doc.subtitleStyle)?.font ?? 'Manrope') }}>
                   {line.words.map((word) => {
@@ -709,7 +715,15 @@ export const ReelsEditorPage = () => {
           update((current) => ({ ...current, segments }))
           toast(t(`Склеено роликов: ${segments.length}. Порядок — сверху вниз.`, `Clips stitched: ${segments.length}. Order is top to bottom.`))
         }}>{t('Склеить ролики', 'Stitch clips')}</Button>
-        <Button onClick={() => void montage()}>{t('Сделать красиво', 'Make it look good')}</Button>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={doc.subtitles !== false} onChange={(event) => update((current) => ({ ...current, subtitles: event.target.checked }))} />
+          {t('Субтитры', 'Subtitles')}
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={() => void montage('plain')}>{t('Красиво просто', 'Clean look')}</Button>
+          <Button tone="paper" onClick={() => void montage('creative')}>{t('Креативно', 'Creative')}</Button>
+        </div>
+        <p className="text-xs text-muted">{t('Просто убирает паузы, ретуширует и ставит субтитры, если они включены. Креативно добавляет врезки по смыслу.', 'Clean cuts the pauses, retouches, and adds subtitles when they are on. Creative also drops in inserts that match the words.')}</p>
         <Button tone={readSaveTarget() === 'gallery' ? 'signal' : 'paper'} onClick={() => void handleSaveVideo()}>
           {readSaveTarget() === 'gallery' ? t('Сохранить в галерею', 'Save to gallery') : t('Скачать видео', 'Download video')}
         </Button>
