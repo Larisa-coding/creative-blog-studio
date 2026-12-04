@@ -30,7 +30,7 @@ import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
-import { downloadBlob, id, readSaveTarget, safeFileName, shareVideoFile } from '@/utils/helpers'
+import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
 import { fontHasCyrillic, isFontKind, isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
 import { EFFECT_EN, STICKER_EN, TEMPLATE_EN, useTemplateFace } from '@/i18n/catalogEn'
 import { tr, useLocale, useTr } from '@/i18n/locale'
@@ -364,24 +364,31 @@ export const CarouselEditorPage = () => {
 
   const saveToGallery = () => {
     if (!galleryFiles?.length) return
-    const moving = galleryFiles.filter((file) => file.type.startsWith('video/'))
-    const pack = moving.length ? moving : galleryFiles
-    void (async () => {
-      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: pack })) {
-        try {
-          await navigator.share({ files: pack, title: name })
-          toast.success(t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
-          return
-        } catch (error) {
-          if (error instanceof DOMException && error.name === 'AbortError') return
-        }
+    const files = galleryFiles
+    const moving = files.some((file) => file.type.startsWith('video/'))
+    const still = files.some((file) => !file.type.startsWith('video/'))
+    void shareSlideFiles(files, name).then((outcome) => {
+      if (outcome === 'cancelled') return
+      if (outcome === 'shared') {
+        toast.success(
+          moving && still
+            ? t('Фото и ролики в меню. Для видео выберите «Сохранить видео».', 'Photos and clips are in the menu. For a video, choose “Save Video”.')
+            : moving
+              ? t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.')
+              : t('Слайды в меню сохранения.', 'The slides are in the save menu.'),
+        )
+        return
       }
-      const outcome = await shareVideoFile(pack[0]!, name)
-      if (outcome === 'blocked' && readSaveTarget() !== 'gallery') {
-        for (const file of pack) downloadBlob(file, file.name)
+      if (outcome === 'split') {
+        toast.success(t('Фото сохраняются на устройство. В меню для роликов выберите «Сохранить видео».', 'The photos are saving to the device. In the menu, choose “Save Video” for the clips.'))
+        return
       }
-      if (outcome === 'blocked') toast.error(t('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
-    })()
+      if (outcome === 'downloaded') {
+        toast(still && moving ? t('Фото и ролики сохраняются на устройство', 'Photos and clips are saving to the device') : t('Слайды сохраняются на устройство', 'The slides are saving to the device'))
+        return
+      }
+      toast.error(t('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
+    })
   }
 
   const openReel = () => {
