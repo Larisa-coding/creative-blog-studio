@@ -42,6 +42,53 @@ export const asVideoFile = (blob: Blob, filename: string): File => {
 
 export type ShareOutcome = 'shared' | 'cancelled' | 'blocked'
 
+const isVideoFile = (file: File): boolean => file.type.startsWith('video/')
+
+export type SlideSharePlan =
+  | { kind: 'together'; files: File[] }
+  | { kind: 'share-and-download'; share: File[]; download: File[] }
+  | { kind: 'download'; files: File[] }
+
+export const planSlideShare = (files: File[], canShare: (files: File[]) => boolean): SlideSharePlan => {
+  const photos = files.filter((file) => !isVideoFile(file))
+  const videos = files.filter((file) => isVideoFile(file))
+  if (files.length && canShare(files)) return { kind: 'together', files }
+  if (photos.length && videos.length && canShare(videos)) return { kind: 'share-and-download', share: videos, download: photos }
+  if (photos.length && videos.length && canShare(photos)) return { kind: 'share-and-download', share: photos, download: videos }
+  return { kind: 'download', files }
+}
+
+export type SlideShareOutcome = 'shared' | 'split' | 'downloaded' | 'cancelled' | 'blocked'
+
+export const shareSlideFiles = async (files: File[], title: string): Promise<SlideShareOutcome> => {
+  const canShare = (pack: File[]): boolean => {
+    if (!pack.length || typeof navigator.share !== 'function') return false
+    if (typeof navigator.canShare !== 'function') return true
+    try {
+      return navigator.canShare({ files: pack })
+    } catch {
+      return false
+    }
+  }
+  const plan = planSlideShare(files, canShare)
+  const saveCopies = (pack: File[]) => {
+    for (const file of pack) downloadBlob(file, file.name)
+  }
+  if (plan.kind === 'download') {
+    saveCopies(plan.files)
+    return plan.files.length ? 'downloaded' : 'blocked'
+  }
+  if (plan.kind === 'share-and-download') saveCopies(plan.download)
+  const pack = plan.kind === 'together' ? plan.files : plan.share
+  try {
+    await navigator.share({ files: pack, title })
+    return plan.kind === 'together' ? 'shared' : 'split'
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
+    return 'blocked'
+  }
+}
+
 export const shareVideoFile = async (file: File, title: string): Promise<ShareOutcome> => {
   if (typeof navigator.share !== 'function') return 'blocked'
   const data: ShareData = { files: [file], title }

@@ -18,7 +18,7 @@ import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { assertCarouselVideo, videoFrame } from '@/features/carousel/videoClip'
 import { isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
-import { downloadBlob, id, safeFileName } from '@/utils/helpers'
+import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
 import type { CarouselDocument } from '@/types/scene'
 
 type Prepared = { assetId: string; file: File; kind: 'image' | 'video' }
@@ -53,16 +53,27 @@ export const CarouselWizardPage = () => {
   const [draftSource, setDraftSource] = useState<DraftSource | null>(null)
   const [packs, setPacks] = useState<Record<string, File[]>>({})
   const shareReady = async (files: File[], title: string) => {
-    const moving = files.filter((file) => file.type.startsWith('video/'))
-    const pack = moving.length ? moving : files
-    if (typeof navigator.share === 'function' && navigator.canShare?.({ files: pack })) {
-      try {
-        await navigator.share({ files: pack, title })
-        toast.success(tr('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-      }
+    const moving = files.some((file) => file.type.startsWith('video/'))
+    const still = files.some((file) => !file.type.startsWith('video/'))
+    const outcome = await shareSlideFiles(files, title)
+    if (outcome === 'cancelled') return
+    if (outcome === 'shared') {
+      toast.success(
+        moving && still
+          ? tr('Фото и ролики в меню. Для видео выберите «Сохранить видео».', 'Photos and clips are in the menu. For a video, choose “Save Video”.')
+          : moving
+            ? tr('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.')
+            : tr('Слайды в меню сохранения.', 'The slides are in the save menu.'),
+      )
+      return
+    }
+    if (outcome === 'split') {
+      toast.success(tr('Фото сохраняются на устройство. В меню для роликов выберите «Сохранить видео».', 'The photos are saving to the device. In the menu, choose “Save Video” for the clips.'))
+      return
+    }
+    if (outcome === 'downloaded') {
+      toast(tr('Слайды сохраняются на устройство', 'The slides are saving to the device'))
+      return
     }
     toast.error(tr('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
   }
