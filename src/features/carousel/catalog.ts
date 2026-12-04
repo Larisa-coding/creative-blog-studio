@@ -63,6 +63,10 @@ const BLURB: Record<string, string> = {
   'minimal-card': 'Белая карточка на сером, номер и аккуратная колонка.',
   'vintage-film': 'Кадр плёнки: тёмные поля, фото по центру и подпись снизу.',
   'style-pastel': 'Пыльная роза, круглое фото и тихий заголовок по центру.',
+  'side-ink-left': 'Вертикальное видео у левого края, текст колонкой справа.',
+  'side-ink-right': 'Вертикальное видео у правого края, текст колонкой слева.',
+  'side-paper-left': 'Светлый кадр: вертикальное видео слева и текст справа.',
+  'side-paper-right': 'Светлый кадр: вертикальное видео справа и текст слева.',
 }
 
 const T = (
@@ -77,6 +81,7 @@ const T = (
   cover: Recipe,
   inner: Recipe,
   end: Recipe,
+  side: Template['side'] = null,
 ): Template => ({
   id,
   name,
@@ -90,7 +95,47 @@ const T = (
   cover,
   inner,
   end,
+  side,
 })
+
+const sideNodes = (side: 'left' | 'right', text: '$paper' | '$ink'): RecipeNode[] => {
+  const media: RecipeNode = { k: 'image', box: side === 'left' ? [0, 0.088, 0.56, 0.824] : [0.44, 0.088, 0.56, 0.824] }
+  const textX = side === 'left' ? 0.62 : 0.06
+  return [
+    media,
+    { k: 'text', role: 'kicker', box: [textX, 0.12, 0.32, 0.05], face: 'mono', size: 0.018, color: '$accent', track: 2 },
+    { k: 'text', role: 'title', box: [textX, 0.2, 0.32, 0.26], face: 'display', size: 0.042, color: text },
+    { k: 'text', role: 'body', box: [textX, 0.5, 0.32, 0.3], face: 'body', size: 0.022, color: text },
+    { k: 'text', role: 'page', box: [textX, 0.88, 0.32, 0.04], face: 'mono', size: 0.016, color: '$muted' },
+  ]
+}
+
+const sideTemplate = (
+  id: string,
+  name: string,
+  side: 'left' | 'right',
+  category: Template['category'],
+  palette: Palette,
+  fontSet: FontSet,
+  bg: Recipe['bg'],
+  text: '$paper' | '$ink',
+): Template =>
+  T(
+    id,
+    name,
+    category,
+    false,
+    'airy',
+    'ВВЕРХ',
+    palette,
+    fontSet,
+    recipe(bg, sideNodes(side, text)),
+    recipe(bg, sideNodes(side, text)),
+    recipe(bg, sideNodes(side, text)),
+    side,
+  )
+
+export const isVerticalTemplate = (template: Pick<Template, 'side'>): boolean => template.side === 'left' || template.side === 'right'
 
 export const CATEGORIES: { id: Template['category']; label: string }[] = [
   { id: 'editorial', label: 'Editorial' },
@@ -1207,6 +1252,10 @@ export const TEMPLATES: Template[] = [
       { k: 'image', box: [0.36, 0.74, 0.28, 0.16], mask: 'circle', frame: '$paper' },
     ]),
   ),
+  sideTemplate('side-ink-left', 'Видео слева', 'left', 'fashion', pal('#12110f', '#f6f1e8', '#d6ff3f', '#8d877c', '#1c1b18', '#2a2824'), fonts('Unbounded', 'Manrope'), '$bg', '$paper'),
+  sideTemplate('side-ink-right', 'Видео справа', 'right', 'fashion', pal('#12110f', '#f6f1e8', '#d6ff3f', '#8d877c', '#1c1b18', '#2a2824'), fonts('Unbounded', 'Manrope'), '$bg', '$paper'),
+  sideTemplate('side-paper-left', 'Кадр слева', 'left', 'minimal', pal('#f7f4ee', '#1a1916', '#ff4d2e', '#8a847a', '#fffdf8', '#efe8dc'), fonts('Manrope', 'Literata'), '$paper', '$ink'),
+  sideTemplate('side-paper-right', 'Кадр справа', 'right', 'minimal', pal('#f7f4ee', '#1a1916', '#ff4d2e', '#8a847a', '#fffdf8', '#efe8dc'), fonts('Manrope', 'Literata'), '$paper', '$ink'),
 ]
 
 export const templateById = (templateId: string): Template =>

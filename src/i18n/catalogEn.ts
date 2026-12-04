@@ -42,6 +42,10 @@ export const TEMPLATE_EN: Record<string, { name: string; blurb: string; kicker: 
   'minimal-card': { name: 'Card', blurb: 'A white card on gray, a number, and a tidy column.', kicker: '00' },
   'vintage-film': { name: 'Film frame', blurb: 'A film frame: dark edges, a centered photo, and a caption below.', kicker: 'FRAME' },
   'style-pastel': { name: 'Pastel', blurb: 'Dusty rose, a round photo, and a quiet centered headline.', kicker: 'SOFT' },
+  'side-ink-left': { name: 'Video left', blurb: 'A vertical video on the left edge and a text column on the right.', kicker: 'UP' },
+  'side-ink-right': { name: 'Video right', blurb: 'A vertical video on the right edge and a text column on the left.', kicker: 'UP' },
+  'side-paper-left': { name: 'Frame left', blurb: 'A light slide: vertical video on the left and text on the right.', kicker: 'UP' },
+  'side-paper-right': { name: 'Frame right', blurb: 'A light slide: vertical video on the right and text on the left.', kicker: 'UP' },
 }
 
 export const EFFECT_EN: Record<string, string> = {
