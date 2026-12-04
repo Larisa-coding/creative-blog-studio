@@ -23,13 +23,13 @@ const lineOf = (name: string, points: number[], stroke: string): LineObject => (
   width: 8,
   height: 8,
   rotation: 0,
-  opacity: 0.82,
+  opacity: 0.22,
   locked: true,
   visible: true,
   groupId: 'decor',
   points,
   stroke,
-  strokeWidth: 3,
+  strokeWidth: 1,
 })
 
 const dotOf = (x: number, y: number, size: number, fill: string): ShapeObject => ({
@@ -42,7 +42,7 @@ const dotOf = (x: number, y: number, size: number, fill: string): ShapeObject =>
   width: size,
   height: size,
   rotation: 0,
-  opacity: 0.9,
+  opacity: 0.28,
   locked: true,
   visible: true,
   groupId: 'decor',
@@ -69,15 +69,16 @@ const tapeOf = (x: number, y: number, width: number, rotation: number): StickerO
   groupId: 'decor',
 })
 
+const squareStep = (width: number) => width / 12
+
 const gridObjects = (doc: CarouselDocument, slide: Slide): SceneObject[] => {
   const stroke = contrastText(slide.background.fill)
+  const step = squareStep(doc.width)
   const objects: SceneObject[] = []
-  for (let column = 1; column < 6; column += 1) {
-    const x = (doc.width / 6) * column
+  for (let x = step; x < doc.width - 1; x += step) {
     objects.push(lineOf('Сетка', [x, 0, x, doc.height], stroke))
   }
-  for (let row = 1; row < 8; row += 1) {
-    const y = (doc.height / 8) * row
+  for (let y = step; y < doc.height - 1; y += step) {
     objects.push(lineOf('Сетка', [0, y, doc.width, y], stroke))
   }
   return objects
@@ -85,11 +86,12 @@ const gridObjects = (doc: CarouselDocument, slide: Slide): SceneObject[] => {
 
 const dotObjects = (doc: CarouselDocument, slide: Slide): SceneObject[] => {
   const fill = contrastText(slide.background.fill)
-  const size = Math.max(14, doc.width * 0.02)
+  const step = squareStep(doc.width) * 2
+  const size = Math.max(4, doc.width * 0.005)
   const objects: SceneObject[] = []
-  for (let column = 0; column < 6; column += 1) {
-    for (let row = 0; row < 8; row += 1) {
-      objects.push(dotOf((doc.width / 6) * column + size, (doc.height / 8) * row + size, size, fill))
+  for (let x = step; x < doc.width - 1; x += step) {
+    for (let y = step; y < doc.height - 1; y += step) {
+      objects.push(dotOf(x - size / 2, y - size / 2, size, fill))
     }
   }
   return objects
