@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { useParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { FilePick } from '@/components/FilePick'
@@ -29,6 +29,77 @@ import { Button } from '@/components/ui'
 
 const MAX_SOURCE_SECONDS = 6 * 60
 
+const RetouchSlider = ({
+  value,
+  label,
+  onLive,
+  onCommit,
+}: {
+  value: number
+  label: string
+  onLive: (value: number) => void
+  onCommit: (value: number) => void
+}) => {
+  const [live, setLive] = useState(value)
+  const dragging = useRef(false)
+  const liveRef = useRef(value)
+  liveRef.current = live
+
+  useEffect(() => {
+    if (dragging.current) return
+    setLive(value)
+  }, [value])
+
+  useEffect(() => {
+    const commit = () => {
+      if (!dragging.current) return
+      dragging.current = false
+      onCommit(liveRef.current)
+    }
+    window.addEventListener('pointerup', commit)
+    window.addEventListener('pointercancel', commit)
+    return () => {
+      window.removeEventListener('pointerup', commit)
+      window.removeEventListener('pointercancel', commit)
+    }
+  }, [onCommit])
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const next = Number(event.target.value)
+    setLive(next)
+    onLive(next)
+  }
+
+  const handleCommit = (event: PointerEvent<HTMLInputElement> | FocusEvent<HTMLInputElement> | KeyboardEvent<HTMLInputElement>) => {
+    dragging.current = false
+    onCommit(Number(event.currentTarget.value))
+  }
+
+  const handlePointerDown = () => {
+    dragging.current = true
+  }
+
+  return (
+    <label className="block">
+      {label} {Math.round(live * 100)}
+      <input
+        aria-label={label}
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={live}
+        onChange={handleChange}
+        onPointerDown={handlePointerDown}
+        onPointerUp={handleCommit}
+        onPointerCancel={handleCommit}
+        onBlur={handleCommit}
+        onKeyUp={handleCommit}
+      />
+    </label>
+  )
+}
+
 export const ReelsEditorPage = () => {
   const { projectId = '' } = useParams()
   const [name, setName] = useState(() => tr('Ролик', 'Reel'))
@@ -44,6 +115,10 @@ export const ReelsEditorPage = () => {
   const [keywords, setKeywords] = useState('')
   const [model, setModel] = useState<AsrSize>('tiny')
   const videoRef = useRef<HTMLVideoElement>(null)
+  const previewFrame = useRef<HTMLDivElement>(null)
+  const retouchPaint = useRef(0)
+  const retouchLive = useRef(0)
+  const retouchDragging = useRef(false)
   const job = useJobStore()
   const entitlements = entitlementsFor('free')
   const t = useTr()
@@ -496,6 +571,7 @@ export const ReelsEditorPage = () => {
   }, [hit, time, doc])
 
   if (!doc) return <p className="p-8 text-muted">{t('Загружаем ролик…', 'Loading the reel…')}</p>
+  if (!retouchDragging.current) retouchLive.current = doc.retouch
 
   return (
     <div className="grid min-w-0 max-w-full touch-manipulation gap-4 overflow-x-clip overscroll-x-none px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
@@ -544,7 +620,7 @@ export const ReelsEditorPage = () => {
         </ul>
       </section>
       <section className="min-w-0">
-        <div className={`mx-auto w-full overflow-hidden bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: previewFilter(doc.grade, doc.retouch) }}>
+        <div ref={previewFrame} className={`mx-auto w-full overflow-hidden bg-black ${doc.aspect === '16:9' ? 'aspect-video max-w-3xl' : doc.aspect === '1:1' ? 'aspect-square max-w-md' : 'aspect-[9/16] max-w-sm'}`} style={{ filter: previewFilter(doc.grade, retouchLive.current) }}>
           <div className="relative h-full">
             <video ref={videoRef} className="h-full w-full object-cover" playsInline />
             {insertTheme && <canvas ref={insertCanvas} className="absolute inset-0 h-full w-full" aria-hidden />}
@@ -703,9 +779,27 @@ export const ReelsEditorPage = () => {
           }))
           toast(t('Текст разложен приблизительно, это не распознавание.', 'The text is laid out approximately. This is not recognition.'))
         }}>{t('Применить текст', 'Apply text')}</Button>
-        <label className="block">{t('Ретушь', 'Retouch')} {Math.round(doc.retouch * 100)}
-          <input aria-label={t('Ретушь', 'Retouch')} type="range" min={0} max={1} step={0.01} value={doc.retouch} onChange={(event) => update((current) => ({ ...current, retouch: Number(event.target.value) }))} />
-        </label>
+        <RetouchSlider
+          value={doc.retouch}
+          label={t('Ретушь', 'Retouch')}
+          onLive={(value) => {
+            retouchDragging.current = true
+            retouchLive.current = value
+            const node = previewFrame.current
+            if (!node) return
+            cancelAnimationFrame(retouchPaint.current)
+            const grade = doc.grade
+            retouchPaint.current = requestAnimationFrame(() => {
+              node.style.filter = previewFilter(grade, value)
+            })
+          }}
+          onCommit={(value) => {
+            cancelAnimationFrame(retouchPaint.current)
+            retouchLive.current = value
+            retouchDragging.current = false
+            update((current) => (current.retouch === value ? current : { ...current, retouch: value }))
+          }}
+        />
         <Button tone="ghost" onClick={() => {
           if (doc.sources.length < 2) {
             toast.error(t('Добавьте хотя бы два видео', 'Add at least two videos'))
