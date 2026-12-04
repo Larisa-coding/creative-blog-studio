@@ -49,6 +49,9 @@ export const TEMPLATE_EN: Record<string, { name: string; blurb: string; kicker: 
 }
 
 export const EFFECT_EN: Record<string, string> = {
+  grid: 'Grid',
+  dots: 'Dots',
+  tape: 'Tape',
   grain: 'Grain',
   noise: 'Noise',
   paper: 'Paper',
