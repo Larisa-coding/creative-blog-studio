@@ -39,7 +39,7 @@ export const AppShell = () => {
   const job = useJobStore()
   const t = useTr()
   return (
-    <div className="min-h-screen bg-ink text-paper">
+    <div className="min-h-screen min-w-0 max-w-full overflow-x-clip bg-ink text-paper">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-acid focus:px-3 focus:py-2 focus:text-ink">
         {t('К содержанию', 'Skip to content')}
       </a>
@@ -101,7 +101,7 @@ export const AppShell = () => {
           </button>
         </div>
       )}
-      <main id="content">
+      <main id="content" className="min-w-0 max-w-full">
         <Outlet />
       </main>
     </div>

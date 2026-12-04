@@ -498,7 +498,7 @@ export const ReelsEditorPage = () => {
   if (!doc) return <p className="p-8 text-muted">{t('Загружаем ролик…', 'Loading the reel…')}</p>
 
   return (
-    <div className="grid min-w-0 max-w-full touch-pan-y gap-4 overflow-x-clip overscroll-x-none px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
+    <div className="grid min-w-0 max-w-full touch-manipulation gap-4 overflow-x-clip overscroll-x-none px-4 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,300px)]">
       <section className="min-w-0">
         <input className="w-full bg-transparent font-display text-2xl outline-none" aria-label={t('Название ролика', 'Reel name')} value={name} onChange={(event) => { setName(event.target.value); void renameProject(projectId, event.target.value) }} />
         <p className="mt-2 text-xs text-muted">
