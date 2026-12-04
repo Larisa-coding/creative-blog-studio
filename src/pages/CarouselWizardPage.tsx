@@ -299,7 +299,7 @@ export const CarouselWizardPage = () => {
             {proposals.map((proposal) => (
               <article key={proposal.id} className="border border-line bg-graphite p-3">
                 <ProposalPreview document={proposal.document} imageSources={urls} />
-                <p className="mt-3 font-display text-lg">{proposal.name}</p>
+                <p className="mt-3 font-display text-lg">{templateById(proposal.templateId).side ? '↑ ' : ''}{proposal.name}</p>
                 <p className="text-xs leading-snug text-paper-dim">{face(templateById(proposal.templateId)).blurb}</p>
                 <p className="text-[11px] text-muted">{proposal.note}</p>
                 <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : t('Не удалось открыть', 'Could not open')))}>

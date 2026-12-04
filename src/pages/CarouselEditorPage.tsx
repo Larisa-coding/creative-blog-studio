@@ -745,6 +745,7 @@ export const CarouselEditorPage = () => {
           >
             {TEMPLATES.map((template) => (
               <option key={template.id} value={template.id}>
+                {template.side ? '↑ ' : ''}
                 {face(template).name}
                 {template.pro ? ' · PRO' : ''}
               </option>
@@ -752,6 +753,29 @@ export const CarouselEditorPage = () => {
           </select>
           <span className="mt-1 block text-xs leading-snug text-muted">{face(templateById(doc.templateId)).blurb}</span>
         </label>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {(['left', 'right'] as const).map((side) => {
+            const active = templateById(doc.templateId).side === side
+            const handleSide = () => {
+              const current = templateById(doc.templateId)
+              const family = current.id.replace(/-(left|right)$/, '')
+              const next =
+                TEMPLATES.find((item) => item.side === side && item.id === `${family}-${side}`) ??
+                TEMPLATES.find((item) => item.side === side && !item.pro)
+              if (!next || !canUseTemplate(next.id, entitlements)) {
+                toast.error(t('Шаблон PRO недоступен без серверной оплаты.', 'This PRO template needs a server payment check.'))
+                return
+              }
+              commit(materialize({ ...doc, templateId: next.id, ...(locale === 'en' ? { kicker: TEMPLATE_EN[next.id]?.kicker } : {}) }))
+            }
+            return (
+              <Button key={side} tone={active ? 'signal' : 'ghost'} aria-pressed={active} onClick={handleSide}>
+                ↑ {side === 'left' ? t('Видео слева', 'Video on the left') : t('Видео справа', 'Video on the right')}
+              </Button>
+            )
+          })}
+        </div>
+        <p className="mt-1 text-xs text-muted">{t('Вертикальный ролик встаёт у края, текст остаётся с другой стороны.', 'A vertical clip sits on the edge. The text stays on the other side.')}</p>
         <label className="mt-3 block cursor-pointer text-xs text-muted">
           {t('Свой шрифт', 'Your font')}
           <input

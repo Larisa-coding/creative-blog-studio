@@ -84,6 +84,7 @@ export type Template = {
   cover: Recipe
   inner: Recipe
   end: Recipe
+  side: 'left' | 'right' | null
 }
 
 export type ComposeInput = {

@@ -113,7 +113,10 @@ export const HomePage = () => {
               style={{ background: template.palette.bg, color: template.palette.ink }}
             >
               <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
-              <span className="mt-4 block font-display text-sm leading-tight">{face(template).name}</span>
+              <span className="mt-4 block font-display text-sm leading-tight">
+                {template.side ? <span aria-hidden="true">↑ </span> : null}
+                {face(template).name}
+              </span>
               <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
               <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
                 {template.category}
