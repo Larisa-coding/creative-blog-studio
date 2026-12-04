@@ -423,29 +423,6 @@ export const SlideStage = ({
           }
           listening={false}
         />
-        {texture && (
-          <Rect
-            x={0}
-            y={0}
-            width={width}
-            height={height}
-            fillPatternImage={texture as unknown as HTMLImageElement}
-            fillPatternRepeat="repeat"
-            opacity={slide.background.textureAmount}
-            listening={false}
-          />
-        )}
-        {slide.background.tint && (
-          <Rect
-            x={0}
-            y={0}
-            width={width}
-            height={height}
-            fill={slide.background.tint}
-            opacity={slide.background.tintOpacity}
-            listening={false}
-          />
-        )}
         {slide.objects.map((object) => {
           if (!object.visible) return null
           const common = {
@@ -600,6 +577,7 @@ export const SlideStage = ({
                 strokeWidth={Math.max(4, object.width * 0.08)}
                 rotation={object.rotation}
                 draggable={!object.locked && allowDrag}
+                listening={!object.locked}
                 {...common}
               />
             )
@@ -619,10 +597,47 @@ export const SlideStage = ({
               rotation={object.rotation}
               fill={object.fill}
               draggable={!object.locked && allowDrag}
+              listening={!object.locked}
               {...common}
             />
           )
         })}
+        {texture && (
+          <Rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fillPatternImage={texture as unknown as HTMLImageElement}
+            fillPatternRepeat="repeat"
+            opacity={slide.background.textureAmount}
+            listening={false}
+          />
+        )}
+        {slide.background.tint && (
+          <Rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fill={slide.background.tint}
+            opacity={slide.background.tintOpacity}
+            listening={false}
+          />
+        )}
+        {slide.background.gradient && points && (
+          <Rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fillLinearGradientStartPoint={points.start}
+            fillLinearGradientEndPoint={points.end}
+            fillLinearGradientColorStops={[0, slide.background.gradient.from, 1, slide.background.gradient.to]}
+            opacity={0.55}
+            listening={false}
+          />
+        )}
         {showGrid &&
           Array.from({ length: 12 }, (_, index) => (
             <Line

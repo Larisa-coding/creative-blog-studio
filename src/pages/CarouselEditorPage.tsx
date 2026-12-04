@@ -61,7 +61,7 @@ export const CarouselEditorPage = () => {
   const [pinned, setPinned] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024)
   const frameRef = useRef<HTMLElement>(null)
   const swipeStart = useRef<{ x: number; y: number } | null>(null)
-  const [grid, setGrid] = useState(false)
+  const [decorAll, setDecorAll] = useState(false)
   const [saved, setSaved] = useState(true)
   const [quality, setQuality] = useState(0.92)
   const [editing, setEditing] = useState<string | null>(null)
@@ -583,7 +583,9 @@ export const CarouselEditorPage = () => {
               ))}
             </div>
           )}
-          <Button tone="ghost" onClick={() => setGrid((value) => !value)}>{t('Сетка', 'Grid')}</Button>
+          <Button tone={decorAll ? 'ghost' : 'paper'} aria-pressed={!decorAll} onClick={() => setDecorAll(false)}>{t('Этот слайд', 'This slide')}</Button>
+          <Button tone={decorAll ? 'paper' : 'ghost'} aria-pressed={decorAll} onClick={() => setDecorAll(true)}>{t('Все слайды', 'All slides')}</Button>
+          <Button tone={activeEffectIds(slide, selectedObjects).includes('grid') ? 'signal' : 'ghost'} aria-pressed={activeEffectIds(slide, selectedObjects).includes('grid')} onClick={() => commit(applyEffect(doc, decorAll ? doc.slides.map((item) => item.id) : [slide.id], 'grid', selectedObjects))}>{t('Сетка', 'Grid')}</Button>
           {pinned ? null : (
             <>
               <Button tone="ghost" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>+</Button>
@@ -619,7 +621,7 @@ export const CarouselEditorPage = () => {
             bleed={pinned ? 0 : 80}
             allowDrag={!pinned}
             selectedIds={selected}
-            showGrid={grid}
+            showGrid={false}
             onSelect={setSelected}
             onReplaceImage={openGallery}
             onZoomPan={(nextZoom, nextPan) => {
@@ -753,6 +755,8 @@ export const CarouselEditorPage = () => {
           />
         </label>
         <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button tone={decorAll ? 'ghost' : 'paper'} aria-pressed={!decorAll} onClick={() => setDecorAll(false)}>{t('Этот слайд', 'This slide')}</Button>
+          <Button tone={decorAll ? 'paper' : 'ghost'} aria-pressed={decorAll} onClick={() => setDecorAll(true)}>{t('Все слайды', 'All slides')}</Button>
           {EFFECTS.map((effect) => {
             const chosen = active.has(effect.id)
             return (
@@ -761,13 +765,14 @@ export const CarouselEditorPage = () => {
                 type="button"
                 aria-pressed={chosen}
                 className={`border-2 px-2 py-2 text-left text-xs transition-none ${chosen ? 'border-acid bg-acid text-ink' : 'border-line text-paper'}`}
-                onClick={() => commit(applyEffect(doc, slide.id, effect.id, selectedObjects))}
+                onClick={() => commit(applyEffect(doc, decorAll ? doc.slides.map((item) => item.id) : [slide.id], effect.id, selectedObjects))}
               >
                 {t(effect.label, EFFECT_EN[effect.id] ?? effect.label)}
               </button>
             )
           })}
         </div>
+        <p className="mt-2 text-xs text-muted">{t('Декор ложится на выбранные слайды и остаётся в скачанном файле. Повторное нажатие снимает его.', 'Decor lands on the chosen slides and stays in the download. Tap again to remove it.')}</p>
         <p className="mt-2 text-xs text-acid" role="status">
           {active.size ? `${t('Выбрано:', 'Selected:')} ${EFFECTS.filter((effect) => active.has(effect.id)).map((effect) => t(effect.label, EFFECT_EN[effect.id] ?? effect.label)).join(', ')}` : t('Эффект не выбран', 'No effect selected')}
         </p>

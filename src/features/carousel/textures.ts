@@ -16,11 +16,11 @@ export const textureCanvas = (texture: TextureId): HTMLCanvasElement | null => {
     for (let x = 0; x < canvas.width; x += 1) {
       const index = (y * canvas.width + x) * 4
       if (texture === 'halftone') {
-        const on = (x % 8 < 3) && (y % 8 < 3)
+        const on = (x % 10 < 5) && (y % 10 < 5)
         image.data[index] = 0
         image.data[index + 1] = 0
         image.data[index + 2] = 0
-        image.data[index + 3] = on ? 90 : 0
+        image.data[index + 3] = on ? 210 : 0
       } else if (texture === 'paper') {
         const noise = 180 + Math.random() * 50
         image.data[index] = noise
