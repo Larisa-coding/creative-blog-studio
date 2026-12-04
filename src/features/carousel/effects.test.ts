@@ -35,8 +35,15 @@ describe('effect selection', () => {
     const one = applyEffect(doc, [first], 'grid', [])
     expect(one.slides[0]!.objects.some((object) => object.name === 'Сетка' && object.type === 'line')).toBe(true)
     expect(one.slides[1]!.objects.some((object) => object.name === 'Сетка')).toBe(false)
-    const horizontal = one.slides[0]!.objects.find((object) => object.type === 'line' && object.name === 'Сетка' && object.points[1] === object.points[3])
-    expect(horizontal).toBeTruthy()
+    const lines = one.slides[0]!.objects.filter((object) => object.type === 'line' && object.name === 'Сетка')
+    const horizontal = lines.find((object) => object.type === 'line' && object.points[1] === object.points[3])
+    const vertical = lines.find((object) => object.type === 'line' && object.points[0] === object.points[2])
+    expect(horizontal && horizontal.type === 'line' ? horizontal.strokeWidth : 0).toBe(1)
+    expect(horizontal && horizontal.type === 'line' ? horizontal.opacity : 1).toBeLessThan(0.35)
+    expect(vertical).toBeTruthy()
+    if (horizontal?.type === 'line' && vertical?.type === 'line') {
+      expect(horizontal.points[1]).toBe(vertical.points[0])
+    }
     const all = applyEffect(one, [first, second], 'dots', [])
     expect(all.slides[0]!.objects.some((object) => object.name === 'Точки')).toBe(true)
     expect(all.slides[1]!.objects.some((object) => object.name === 'Точки')).toBe(true)
