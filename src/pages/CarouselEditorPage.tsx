@@ -46,13 +46,16 @@ export const CarouselEditorPage = () => {
   const [galleryFiles, setGalleryFiles] = useState<File[] | null>(null)
   const [doc, setDoc] = useState<CarouselDocument | null>(null)
   const [past, setPast] = useState<CarouselDocument[]>([])
-  const [future, setFuture] = useState<CarouselDocument[]>([])
   const [slideIndex, setSlideIndex] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
   const galleryPick = useRef<HTMLInputElement>(null)
   const replaceTarget = useRef<string | null>(null)
   const galleryOpened = useRef(0)
   const focusBefore = useRef<CarouselDocument | null>(null)
+  const textBurst = useRef<string | null>(null)
+  const docRef = useRef<CarouselDocument | null>(null)
+  const pastRef = useRef<CarouselDocument[]>([])
+  const futureRef = useRef<CarouselDocument[]>([])
   const [zoom, setZoom] = useState(() => (typeof window !== 'undefined' && window.innerWidth < 1024 ? Math.max(0.18, (window.innerWidth - 24) / 1080) : 0.35))
   const [pan, setPan] = useState({ x: 24, y: 24 })
   const [pinned, setPinned] = useState(() => typeof window !== 'undefined' && window.innerWidth < 1024)
@@ -73,17 +76,38 @@ export const CarouselEditorPage = () => {
       if (!record || record.kind !== 'carousel') return
       setName(record.name)
       const loaded = copyPhotoOntoEverySlide(record.document as CarouselDocument)
+      docRef.current = loaded
+      pastRef.current = []
+      futureRef.current = []
+      setPast([])
       setDoc(loaded)
       if (loaded !== record.document) setSaved(false)
     })
   }, [projectId])
 
-  const commit = useCallback((next: CarouselDocument) => {
-    setDoc((current) => {
-      if (current) setPast((items) => [...items.slice(-40), current])
-      return next
-    })
-    setFuture([])
+  const commit = useCallback((next: CarouselDocument, mode: 'push' | 'coalesce' = 'push') => {
+    if (mode === 'push') textBurst.current = null
+    const current = docRef.current
+    if (current && mode === 'push') {
+      pastRef.current = [...pastRef.current.slice(-40), current]
+      setPast(pastRef.current)
+    }
+    futureRef.current = []
+    docRef.current = next
+    setDoc(next)
+    setSaved(false)
+  }, [])
+
+  const undo = useCallback(() => {
+    const prev = pastRef.current[pastRef.current.length - 1]
+    const current = docRef.current
+    if (!prev || !current) return
+    textBurst.current = null
+    pastRef.current = pastRef.current.slice(0, -1)
+    futureRef.current = [current, ...futureRef.current]
+    docRef.current = prev
+    setPast(pastRef.current)
+    setDoc(prev)
     setSaved(false)
   }, [])
 
@@ -157,19 +181,17 @@ export const CarouselEditorPage = () => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         if (event.shiftKey) {
-          const next = future[0]
-          if (!next) return
-          setPast((items) => [...items, doc])
-          setFuture((items) => items.slice(1))
+          const next = futureRef.current[0]
+          const current = docRef.current
+          if (!next || !current) return
+          textBurst.current = null
+          futureRef.current = futureRef.current.slice(1)
+          pastRef.current = [...pastRef.current, current]
+          docRef.current = next
+          setPast(pastRef.current)
           setDoc(next)
-        } else {
-          const prev = past[past.length - 1]
-          if (!prev) return
-          setFuture((items) => [doc, ...items])
-          setPast((items) => items.slice(0, -1))
-          setDoc(prev)
-        }
-        setSaved(false)
+          setSaved(false)
+        } else undo()
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
         event.preventDefault()
@@ -186,7 +208,7 @@ export const CarouselEditorPage = () => {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [doc, future, past, selected, slideIndex, commit])
+  }, [doc, selected, slideIndex, commit, undo])
 
   if (!doc || !slide) return <p className="p-8 text-muted">{t('Загружаем проект…', 'Loading the project…')}</p>
 
@@ -394,7 +416,11 @@ export const CarouselEditorPage = () => {
   const previewFocus = (focusX: number, focusY: number) => {
     if (!framed) return
     const assetId = framed.assetId
-    setDoc((current) => (current ? setImageFocus(current, assetId, focusX, focusY) : current))
+    setDoc((current) => {
+      const next = current ? setImageFocus(current, assetId, focusX, focusY) : current
+      docRef.current = next
+      return next
+    })
     setSaved(false)
   }
 
@@ -406,8 +432,9 @@ export const CarouselEditorPage = () => {
     const origin = focusBefore.current
     focusBefore.current = null
     if (!origin) return
-    setPast((items) => [...items.slice(-40), origin])
-    setFuture([])
+    pastRef.current = [...pastRef.current.slice(-40), origin]
+    futureRef.current = []
+    setPast(pastRef.current)
   }
 
   const placeFocus = (focusX: number, focusY: number) => {
@@ -440,14 +467,19 @@ export const CarouselEditorPage = () => {
         }),
       }
     })
-    commit({
-      ...patchSlide(doc, slideIndex, (current) => ({
-        ...current,
-        objects: current.objects.map((object) => (object.id === objectId && object.type === 'text' ? { ...object, text } : object)),
-      })),
-      sourceSlides,
-      sourceRaw: sourceToRaw(sourceSlides),
-    })
+    const mode = textBurst.current === objectId ? 'coalesce' : 'push'
+    commit(
+      {
+        ...patchSlide(doc, slideIndex, (current) => ({
+          ...current,
+          objects: current.objects.map((object) => (object.id === objectId && object.type === 'text' ? { ...object, text } : object)),
+        })),
+        sourceSlides,
+        sourceRaw: sourceToRaw(sourceSlides),
+      },
+      mode,
+    )
+    textBurst.current = objectId
   }
 
   const textRank = (role: TextObject['role']) => {
@@ -516,6 +548,9 @@ export const CarouselEditorPage = () => {
       </aside>
       <section ref={frameRef} className="relative max-w-full overflow-x-clip overflow-y-auto overscroll-x-none bg-graphite">
         <div className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-line bg-ink/90 p-2">
+          <Button tone="paper" disabled={past.length === 0} aria-label={t('Отменить последнее действие', 'Undo the last action')} onClick={undo}>
+            {t('Отменить', 'Undo')}
+          </Button>
           <Button tone="ghost" onClick={() => add(createText(doc))}>{t('Текст', 'Text')}</Button>
           <Button tone="ghost" aria-expanded={picker === 'shape'} onClick={() => setPicker((current) => (current === 'shape' ? null : 'shape'))}>{t('Фигура', 'Shape')}</Button>
           <Button tone="ghost" aria-expanded={picker === 'sticker'} onClick={() => setPicker((current) => (current === 'sticker' ? null : 'sticker'))}>{t('Стикер', 'Sticker')}</Button>
