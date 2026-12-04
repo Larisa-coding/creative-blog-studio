@@ -6,7 +6,7 @@ export const TEMPLATE_EN: Record<string, { name: string; blurb: string; kicker: 
   'editorial-quote': { name: 'Issue quote', blurb: 'A quiet quote in the center, like a magazine column.', kicker: 'COLUMN' },
   'brutal-stamp': { name: 'Stamp', blurb: 'A yellow poster with a stamp and a heavy headline.', kicker: 'RAW' },
   'brutal-split': { name: 'Split', blurb: 'Black on top, light below, the headline cut in half.', kicker: 'BLOCK' },
-  'swiss-index': { name: 'Index', blurb: 'A grid and a huge number, with the text in a column.', kicker: '01' },
+  'swiss-index': { name: 'Index', blurb: 'A large number on top, with the text in a column.', kicker: '01' },
   'swiss-modular': { name: 'Module', blurb: 'Tight modules, like a Swiss poster.', kicker: 'GRID' },
   'minimal-center': { name: 'Quiet', blurb: 'An almost empty page and one line in the center.', kicker: 'NOTE' },
   'minimal-baseline': { name: 'Baseline', blurb: 'One line and a short text along the bottom edge.', kicker: 'FIELD' },
