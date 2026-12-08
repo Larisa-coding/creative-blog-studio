@@ -144,11 +144,3 @@ export type CarouselDocument = {
   coverPhoto?: boolean
   palette?: CarouselPalette | null
 }
-
-export const emptyFilters = (): ImageFilters => ({
-  blur: 0,
-  brightness: 0,
-  contrast: 0,
-  saturation: 0,
-  noise: 0,
-})

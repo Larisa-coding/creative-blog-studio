@@ -106,8 +106,3 @@ const normalizeTranscript = (
     segments,
   }
 }
-
-export const releaseTranscriber = (): void => {
-  worker?.terminate()
-  worker = null
-}

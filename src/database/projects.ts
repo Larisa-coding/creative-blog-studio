@@ -111,13 +111,6 @@ export const saveSettings = async (value: AppSettings): Promise<void> => {
   await db.meta.put({ key: 'settings', value })
 }
 
-export const readUsage = async (day: string): Promise<number> => (await db.usage.get(day))?.montages ?? 0
-
-export const bumpUsage = async (day: string): Promise<void> => {
-  const current = await readUsage(day)
-  await db.usage.put({ day, montages: current + 1 })
-}
-
 export const storageEstimate = async (): Promise<{ usage: number; quota: number } | null> => {
   if (!navigator.storage?.estimate) return null
   const estimate = await navigator.storage.estimate()

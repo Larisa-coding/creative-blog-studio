@@ -15,8 +15,6 @@ export const FORMATS: FrameFormat[] = [
   { id: 'custom', label: 'Свой размер', width: 1080, height: 1350, hint: 'от 320 до 2160' },
 ]
 
-export const formatById = (formatId: string): FrameFormat => FORMATS.find((format) => format.id === formatId) ?? FORMATS[0]!
-
 export const ASPECTS = {
   '9:16': { width: 1080, height: 1920 },
   '1:1': { width: 1080, height: 1080 },
