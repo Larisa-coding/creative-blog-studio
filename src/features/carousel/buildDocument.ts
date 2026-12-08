@@ -247,15 +247,6 @@ export const copyPhotoOntoEverySlide = (doc: CarouselDocument): CarouselDocument
   }
 }
 
-export const blankDocument = (width = 1080, height = 1350): CarouselDocument =>
-  buildDocument({
-    formatId: 'ig-portrait',
-    width,
-    height,
-    templateId: 'editorial-masthead',
-    raw: '# Новый слайд\n\nДобавьте текст или начните с пустого поля.',
-  })
-
 export const addEmptySlide = (doc: CarouselDocument): CarouselDocument => {
   const sourceSlides = [
     ...doc.sourceSlides,

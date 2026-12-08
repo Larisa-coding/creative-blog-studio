@@ -143,10 +143,3 @@ export const formatClock = (seconds: number): string => {
   const s = total % 60
   return `${m}:${String(s).padStart(2, '0')}`
 }
-
-export const localDay = (date = new Date()): string => {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}

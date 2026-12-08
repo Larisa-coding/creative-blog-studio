@@ -1,4 +1,4 @@
-import type { ReelDocument, ReelSource } from '@/types/reel'
+import type { ReelDocument } from '@/types/reel'
 import { defaultVoice } from '@/types/reel'
 import { ASPECTS } from '@/features/carousel/formats'
 
@@ -38,5 +38,3 @@ export const normalizeReel = (document: ReelDocument): ReelDocument => ({
   retouch: Math.min(1, Math.max(0, document.retouch ?? 0.22)),
   subtitles: document.subtitles !== false,
 })
-
-export const sourceDuration = (source: ReelSource): number => Math.max(0, source.trimEnd - source.trimStart)

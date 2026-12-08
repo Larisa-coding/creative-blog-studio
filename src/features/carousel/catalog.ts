@@ -135,8 +135,6 @@ const sideTemplate = (
     side,
   )
 
-export const isVerticalTemplate = (template: Pick<Template, 'side'>): boolean => template.side === 'left' || template.side === 'right'
-
 export const CATEGORIES: { id: Template['category']; label: string }[] = [
   { id: 'editorial', label: 'Editorial' },
   { id: 'brutalist', label: 'Brutalist' },
@@ -1260,5 +1258,3 @@ export const TEMPLATES: Template[] = [
 
 export const templateById = (templateId: string): Template =>
   TEMPLATES.find((template) => template.id === templateId) ?? TEMPLATES[0]!
-
-export const freeTemplates = (): Template[] => TEMPLATES.filter((template) => !template.pro)

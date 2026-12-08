@@ -47,9 +47,3 @@ export const stretchOffThread = async (samples: Float32Array, speed: number): Pr
   }
   return api.timeStretch(samples.slice(), speed)
 }
-
-export const stopAudioWorker = (): void => {
-  worker?.terminate()
-  worker = null
-  remote = null
-}

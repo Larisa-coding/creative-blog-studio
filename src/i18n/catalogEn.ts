@@ -92,10 +92,6 @@ export const FORMAT_EN: Record<string, string> = {
   custom: 'Custom size',
 }
 
-export const FORMAT_HINT_EN: Record<string, string> = {
-  custom: 'from 320 to 2160',
-}
-
 export const SUBTITLE_EN: Record<string, string> = {
   'lower-classic': 'Lower line',
   'karaoke-pop': 'Karaoke',
