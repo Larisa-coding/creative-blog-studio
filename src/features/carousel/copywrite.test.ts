@@ -81,8 +81,9 @@ describe('local carousel copy', () => {
       imageAssetIds: [],
       swatches: [],
       allow: () => true,
-      templateId: 'neon-grid',
+      templateId: 'brutal-stamp',
     })
-    expect(proposals.map((proposal) => proposal.templateId)).toEqual(['neon-grid', 'neon-grid', 'neon-grid'])
+    expect(proposals.map((proposal) => proposal.templateId)).toEqual(['brutal-stamp', 'brutal-stamp', 'brutal-stamp'])
+    expect(proposals.every((proposal) => proposal.name !== 'Мастхед')).toBe(true)
   })
 })

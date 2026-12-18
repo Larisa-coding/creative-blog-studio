@@ -151,16 +151,17 @@ export type SavedSlides = { mode: 'shared' | 'files' | 'needs-tap'; files: File[
 const deliverSlides = async (files: File[], name: string): Promise<SavedSlides> => {
   const moving = files.some((file) => file.type.startsWith('video/'))
   const phone = readSaveTarget() === 'gallery'
+  // After a long frame assemble the user-gesture is gone — never auto-share video.
+  // The UI shows a second “Save to gallery” tap that owns the share sheet.
+  if (moving && phone) return { mode: 'needs-tap', files }
   if (phone && typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files, title: name })
       return { mode: 'shared', files }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw error
-      if (moving) return { mode: 'needs-tap', files }
     }
   }
-  if (moving && phone) return { mode: 'needs-tap', files }
   for (const file of files) {
     downloadBlob(file, file.name)
     await new Promise((resolve) => window.setTimeout(resolve, 350))
