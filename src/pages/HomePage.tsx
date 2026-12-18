@@ -73,11 +73,11 @@ export const HomePage = () => {
         </article>
         <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
-          <h2 className="mt-3 font-display text-4xl leading-none">{t('Собрать речь', 'Cut the speech')}</h2>
+          <h2 className="mt-3 font-display text-4xl leading-none">{t('Создай свой рилс', 'Make your reel')}</h2>
           <p className="mt-4 max-w-sm text-sm text-paper-dim">
             {t(
-              'Несколько роликов склеиваются по порядку. Паузы вырезаются, речь чуть ускоряется. Без врезок, субтитров и фильтров.',
-              'Several clips are stitched in order. Pauses are cut and the speech speeds up a little. No inserts, subtitles, or filters.',
+              'Склей клипы, убери тишину, добавь субтитры слово за словом — прямо в браузере, без сервера.',
+              'Stitch clips, cut the silence, add word-by-word captions — right in the browser, no server.',
             )}
           </p>
           <motion.div
@@ -86,13 +86,13 @@ export const HomePage = () => {
             animate={{ y: 0, opacity: 1 }}
           >
             <div className="flex h-full flex-col justify-end bg-panel p-3">
-              <p className="font-display text-2xl leading-none text-acid">{t('пауза', 'pause')}</p>
-              <p className="mt-2 text-sm text-paper">{t('вырезана, речь чуть быстрее', 'cut out, speech a little faster')}</p>
+              <p className="font-display text-2xl leading-none text-acid">{t('слово', 'word')}</p>
+              <p className="mt-2 text-sm text-paper">{t('за словом, в такт речи', 'by word, in time with speech')}</p>
               <div className="mt-4 h-1 w-16 bg-signal" />
             </div>
           </motion.div>
           <Link to="/reels/new" className="mt-8 inline-flex bg-signal px-4 py-3 text-sm font-semibold text-ink">
-            {t('Создать Reels', 'Create a Reel')}
+            {t('Создать рилс', 'Create a reel')}
           </Link>
           <Recent items={reels} empty={t('Видеопроектов пока нет.', 'No video projects yet.')} recent={t('Последние', 'Recent')} light />
         </article>

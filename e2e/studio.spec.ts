@@ -5,7 +5,7 @@ test('home shows both studios without horizontal overflow', async ({ page }) => 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /Две студии/ })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Создать карусель' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Создать Reels' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Создать рилс' })).toBeVisible()
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
   )
@@ -90,10 +90,10 @@ test('reels studio probes a real file and exports a cut', async ({ page }, testI
   await expect(page.getByText('Добавить видео')).toBeVisible()
   await page.locator('input[type="file"]').first().setInputFiles(path.join(process.cwd(), 'e2e/fixtures/speech-gap.mp4'))
   await expect(page.getByText('speech-gap.mp4')).toBeVisible()
-  await page.getByRole('button', { name: 'Сделать красиво' }).click()
+  await page.getByRole('button', { name: 'Убрать тишину' }).click()
   await expect(page.getByText(/по энергии|слова/)).toBeVisible({ timeout: 30_000 })
   const downloadPromise = page.waitForEvent('download', { timeout: 60_000 })
-  await page.getByRole('button', { name: 'Скачать видео' }).click()
+  await page.getByRole('button', { name: 'Собрать видео' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toMatch(/\.(mp4|webm)$/)
   const filePath = await download.path()

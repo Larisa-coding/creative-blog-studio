@@ -364,7 +364,7 @@ export const CarouselEditorPage = () => {
         const moving = saved.files.some((file) => file.type.startsWith('video/'))
         if (saved.mode === 'needs-tap') {
           setGalleryFiles(saved.files)
-          toast(t('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is ready. Tap “Save to gallery” and choose “Save Video”.'))
+          toast(t('Ролик собран из кадров. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is assembled from frames. Tap “Save to gallery” and choose “Save Video”.'))
           return
         }
         if (saved.mode === 'files') toast(moving ? t('Ролик сохраняется на устройство', 'The clip is saving to the device') : t('Слайды сохраняются картинками по очереди', 'Slides are saving as pictures, one by one'))
