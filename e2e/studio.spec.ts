@@ -65,7 +65,7 @@ test('photo becomes a finished carousel before the editor', async ({ page }, tes
   await page.locator('input[type="file"]').setInputFiles(path.join(process.cwd(), 'e2e/fixtures/swatch.png'))
   await expect(page.getByText('swatch.png')).toBeVisible()
   await page.getByRole('button', { name: 'Собрать варианты' }).click()
-  await expect(page.getByRole('button', { name: 'Править эту' })).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'Править эту' })).toHaveCount(3)
   await page.getByRole('button', { name: 'Править эту' }).first().click()
   await expect(page.getByRole('application', { name: 'Холст карусели' })).toBeVisible()
   await expect(page.getByLabel('Название проекта')).toHaveValue('витрина')

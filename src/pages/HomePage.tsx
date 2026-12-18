@@ -5,6 +5,7 @@ import { TEMPLATES } from '@/features/carousel/catalog'
 import { listProjects, storageEstimate, type ProjectSummary } from '@/database/projects'
 import { useTemplateFace } from '@/i18n/catalogEn'
 import { useTr } from '@/i18n/locale'
+import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { formatBytes } from '@/utils/helpers'
 
 export const HomePage = () => {
@@ -20,6 +21,8 @@ export const HomePage = () => {
   const reels = projects.filter((project) => project.kind === 'reel').slice(0, 3)
   const t = useTr()
   const face = useTemplateFace()
+  const entitlements = entitlementsFor('free')
+  const freeTemplates = TEMPLATES.filter((template) => canUseTemplate(template.id, entitlements))
 
   return (
     <div>
@@ -49,7 +52,7 @@ export const HomePage = () => {
             )}
           </p>
           <div className="mt-6 flex gap-3">
-            {TEMPLATES.slice(0, 3).map((template, index) => (
+            {freeTemplates.slice(0, 3).map((template, index) => (
               <div
                 key={template.id}
                 className="relative h-40 w-28 border border-ink p-3"
@@ -70,6 +73,35 @@ export const HomePage = () => {
             {t('Создать карусель', 'Create a carousel')}
           </Link>
           <Recent items={carousels} empty={t('Каруселей пока нет.', 'No carousels yet.')} recent={t('Последние', 'Recent')} />
+          <div className="mt-8 border-t border-ink/15 pt-6">
+            <div className="flex items-end justify-between gap-4">
+              <h3 className="font-display text-2xl">{t('Шаблоны', 'Templates')}</h3>
+              <Link to="/carousel/new" className="text-sm text-signal">
+                {t('Открыть мастер', 'Open the wizard')}
+              </Link>
+            </div>
+            <p className="mt-2 text-sm text-ink/70">{t('Выбери стиль — соберём карусель именно в нём.', 'Pick a style — we build the carousel in that look.')}</p>
+            <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
+              {freeTemplates.map((template) => (
+                <Link
+                  key={template.id}
+                  to={`/carousel/new?template=${template.id}`}
+                  className="min-w-36 border border-ink/25 p-3"
+                  style={{ background: template.palette.bg, color: template.palette.ink }}
+                >
+                  <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
+                  <span className="mt-4 block font-display text-sm leading-tight">
+                    {template.side ? <span aria-hidden="true">↑ </span> : null}
+                    {face(template).name}
+                  </span>
+                  <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
+                  <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
+                    {template.category}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
         </article>
         <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
@@ -96,35 +128,6 @@ export const HomePage = () => {
           </Link>
           <Recent items={reels} empty={t('Видеопроектов пока нет.', 'No video projects yet.')} recent={t('Последние', 'Recent')} light />
         </article>
-      </section>
-      <section className="border-t border-line px-4 py-8 md:px-8">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="font-display text-2xl">{t('Шаблоны', 'Templates')}</h2>
-          <Link to="/carousel/new" className="text-sm text-acid">
-            {t('Открыть мастер', 'Open the wizard')}
-          </Link>
-        </div>
-        <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
-          {TEMPLATES.map((template) => (
-            <Link
-              key={template.id}
-              to={`/carousel/new?template=${template.id}`}
-              className="min-w-36 border border-line p-3"
-              style={{ background: template.palette.bg, color: template.palette.ink }}
-            >
-              <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
-              <span className="mt-4 block font-display text-sm leading-tight">
-                {template.side ? <span aria-hidden="true">↑ </span> : null}
-                {face(template).name}
-              </span>
-              <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
-              <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
-                {template.category}
-                {template.pro ? ' · PRO' : ''}
-              </span>
-            </Link>
-          ))}
-        </div>
       </section>
       <footer className="grid gap-3 border-t border-line px-4 py-6 text-sm text-muted md:grid-cols-3 md:px-8">
         <p>{t('Локальное хранилище:', 'Local storage:')} {storage ? `${formatBytes(storage.usage)} ${t('из', 'of')} ${formatBytes(storage.quota)}` : t('считаем…', 'counting…')}</p>
