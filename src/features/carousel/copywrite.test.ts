@@ -47,7 +47,7 @@ describe('local carousel copy', () => {
     expect(new Set(openings).size).toBe(COPY_ANGLES.length)
   })
 
-  it('builds four ready carousels and puts the photo on the cover', () => {
+  it('builds the chosen style and puts the photo on the cover', () => {
     const proposals = proposeCarousels({
       topic: 'витрина',
       keywords: 'свет, цена, полка',
@@ -61,15 +61,16 @@ describe('local carousel copy', () => {
         { hex: '#e4c89a', share: 0.3 },
       ],
       allow: () => true,
+      templateId: 'neon-grid',
     })
-    expect(proposals).toHaveLength(4)
+    expect(proposals).toHaveLength(3)
+    expect(proposals.every((proposal) => proposal.templateId === 'neon-grid')).toBe(true)
     const cover = proposals[0]?.document.slides[0]
     expect(cover?.objects.some((object) => object.type === 'image' && object.assetId === 'photo-1')).toBe(true)
     expect(proposals[0]?.document.slides.length).toBeGreaterThan(1)
-    expect(new Set(proposals.map((proposal) => proposal.templateId)).size).toBe(4)
   })
 
-  it('puts the template opened from the list first', () => {
+  it('does not replace a chosen template with the first catalog styles', () => {
     const proposals = proposeCarousels({
       topic: 'витрина',
       keywords: 'свет',
@@ -82,7 +83,6 @@ describe('local carousel copy', () => {
       allow: () => true,
       templateId: 'neon-grid',
     })
-    expect(proposals[0]?.templateId).toBe('neon-grid')
-    expect(new Set(proposals.map((proposal) => proposal.templateId)).size).toBe(4)
+    expect(proposals.map((proposal) => proposal.templateId)).toEqual(['neon-grid', 'neon-grid', 'neon-grid'])
   })
 })

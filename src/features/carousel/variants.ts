@@ -3,27 +3,15 @@ import { writeCarouselEn } from '@/features/carousel/copywriteEn'
 import { ANGLE_EN, TEMPLATE_EN } from '@/i18n/catalogEn'
 import type { Locale } from '@/i18n/locale'
 import { tintPalette, type Swatch } from '@/features/carousel/colors'
-import { COPY_ANGLES, writeCarousel, type CopyAngle } from '@/features/carousel/copywrite'
+import { writeCarousel, type CopyAngle } from '@/features/carousel/copywrite'
 import type { DraftSource } from '@/features/carousel/draftText'
 import { materialize } from '@/features/carousel/buildDocument'
 import { charBudget, packBlocks, parseSource } from '@/features/carousel/splitText'
 import type { CarouselDocument } from '@/types/scene'
 
-const variedTemplates = (preferredId: string | undefined, allow: (templateId: string) => boolean): string[] => {
-  const picked: string[] = []
-  const categories = new Set<string>()
-  const take = (templateId: string) => {
-    if (picked.length >= 4 || picked.includes(templateId) || !allow(templateId)) return
-    picked.push(templateId)
-    categories.add(templateById(templateId).category)
-  }
-  if (preferredId) take(preferredId)
-  for (const template of TEMPLATES) {
-    if (categories.has(template.category)) continue
-    take(template.id)
-  }
-  for (const template of TEMPLATES) take(template.id)
-  return picked
+const chosenStyle = (preferredId: string | undefined, allow: (templateId: string) => boolean): string | null => {
+  if (preferredId && allow(preferredId)) return preferredId
+  return TEMPLATES.find((template) => allow(template.id))?.id ?? null
 }
 
 export type CarouselProposal = {
@@ -50,12 +38,13 @@ export const proposeCarousels = (input: {
   templateId?: string
   locale?: Locale
 }): CarouselProposal[] => {
-  const chosen = variedTemplates(input.templateId, input.allow)
+  const templateId = chosenStyle(input.templateId, input.allow)
+  if (!templateId) return []
   const custom = input.ownText.trim()
-  return chosen.map((templateId, index) => {
+  const locale = input.locale ?? 'ru'
+  const angles: CopyAngle[] = custom ? ['hook'] : ['hook', 'steps', 'list']
+  return angles.map((angle, index) => {
     const template = templateById(templateId)
-    const angle = COPY_ANGLES[index % COPY_ANGLES.length] ?? 'hook'
-    const locale = input.locale ?? 'ru'
     const raw = custom || input.drafts?.[index] || (locale === 'en' ? writeCarouselEn(input.topic, input.keywords, angle) : writeCarousel(input.topic, input.keywords, angle))
     const palette = input.swatches.length ? tintPalette(template.palette, input.swatches) : null
     const sourceSlides = packBlocks(parseSource(raw), charBudget(input.width, input.height, template.density))
