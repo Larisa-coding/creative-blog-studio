@@ -86,7 +86,10 @@ export const CarouselWizardPage = () => {
     onDrop: (accepted) => setFiles(mode === 'image' ? accepted.slice(0, 1) : accepted.slice(0, 12)),
   })
 
-  const requestedTemplate = TEMPLATES.some((item) => item.id === params.get('template')) ? params.get('template') ?? '' : ''
+  const requestedTemplate = TEMPLATES.some((item) => item.id === params.get('template') && canUseTemplate(item.id, entitlementsFor('free')))
+    ? params.get('template') ?? ''
+    : ''
+  const [styleId, setStyleId] = useState(requestedTemplate || TEMPLATES.find((item) => canUseTemplate(item.id, entitlementsFor('free')))?.id || TEMPLATES[0]!.id)
 
   useEffect(() => {
     return () => {
@@ -114,10 +117,10 @@ export const CarouselWizardPage = () => {
       allow: (templateId) => canUseTemplate(templateId, entitlements),
       drafts: drafts ?? undefined,
       draftSource,
-      templateId: requestedTemplate,
+      templateId: styleId,
       locale,
     })
-  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource, requestedTemplate, locale])
+  }, [step, mode, topic, keywords, raw, formatId, width, height, prepared, swatches, entitlements, drafts, draftSource, styleId, locale])
 
   const prepare = async () => {
     if (wantsPhoto && !files.length) {
@@ -192,7 +195,7 @@ export const CarouselWizardPage = () => {
       formatId,
       width,
       height,
-      templateId: TEMPLATES[0]!.id,
+      templateId: styleId,
       raw: `# ${t('Новый слайд', 'New slide')}\n\n${t('Добавьте текст.', 'Add text.')}`,
     })
     const record = await createProject({ name: t('Карусель', 'Carousel'), kind: 'carousel', document })
@@ -234,6 +237,30 @@ export const CarouselWizardPage = () => {
               {modeLabel(value)}
             </button>
           ))}
+        </div>
+      )}
+      {(step === 1 || step === 2) && mode !== 'blank' && (
+        <div className="mt-6">
+          <p className="text-xs text-muted">{t('Стиль. Генерация соберёт именно его, а не первые шаблоны из списка.', 'Style. Generation uses this one, not the first templates in the list.')}</p>
+          <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label={t('Стиль карусели', 'Carousel style')}>
+            {TEMPLATES.filter((item) => canUseTemplate(item.id, entitlements)).map((template) => {
+              const chosen = styleId === template.id
+              return (
+                <button
+                  key={template.id}
+                  type="button"
+                  role="option"
+                  aria-selected={chosen}
+                  className={`min-w-32 shrink-0 border p-2 text-left ${chosen ? 'border-acid' : 'border-line'}`}
+                  style={{ background: template.palette.bg, color: template.palette.ink }}
+                  onClick={() => setStyleId(template.id)}
+                >
+                  <span className="block font-display text-sm leading-tight">{template.side ? '↑ ' : ''}{face(template).name}</span>
+                  <span className="mt-1 block text-[11px] leading-snug line-clamp-2 opacity-80">{face(template).blurb}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
       {step === 1 && mode !== 'blank' && (
@@ -290,9 +317,8 @@ export const CarouselWizardPage = () => {
       {step === 2 && mode !== 'blank' && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-muted">
-            {t('По теме', 'On the topic')} «{topic.trim() || t('ваш материал', 'your material')}». {t('Четыре карточки — разные шаблоны: меняются макет, цвета и шрифт.', 'Four cards, different templates: layout, colors, and type change.')}
-            {requestedTemplate ? ` ${t('Первая —', 'The first is')} «${face(TEMPLATES.find((item) => item.id === requestedTemplate) ?? TEMPLATES[0]!).name}», ${t('её вы открыли.', 'the one you opened.')}` : ''}{' '}
-            {mode === 'template' ? t('Ваш текст разложен по этим шаблонам.', 'Your text is laid out on these templates.') : draftSource === 'model' ? t('Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.', 'A free model wrote the text. Only the topic and the words left the phone. The photo stayed.') : t('Сеть модели не ответила, текст собран на устройстве обычными фразами.', 'The model network did not answer, so the text was written on the device in plain sentences.')}
+            {t('По теме', 'On the topic')} «{topic.trim() || t('ваш материал', 'your material')}». {t('Все карточки уже в стиле', 'Every card is already in the style')} «{face(templateById(styleId)).name}». {mode === 'template' ? t('Ваш текст разложен в этом стиле.', 'Your text is laid out in this style.') : t('Меняется только подача: крючок, шаги или список.', 'Only the angle changes: hook, steps, or list.')}{' '}
+            {draftSource === 'model' ? t('Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.', 'A free model wrote the text. Only the topic and the words left the phone. The photo stayed.') : mode === 'template' ? '' : t('Сеть модели не ответила, текст собран на устройстве обычными фразами.', 'The model network did not answer, so the text was written on the device in plain sentences.')}
           </p>
           <div className="flex gap-2 overflow-x-auto">
             {FORMATS.filter((item) => item.id !== 'custom').map((item) => (
@@ -306,7 +332,7 @@ export const CarouselWizardPage = () => {
               </button>
             ))}
           </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-3">
             {proposals.map((proposal) => (
               <article key={proposal.id} className="border border-line bg-graphite p-3">
                 <ProposalPreview document={proposal.document} imageSources={urls} />

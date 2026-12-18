@@ -73,11 +73,11 @@ export const HomePage = () => {
         </article>
         <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
-          <h2 className="mt-3 font-display text-4xl leading-none">{t('Сделать красиво', 'Make it look good')}</h2>
+          <h2 className="mt-3 font-display text-4xl leading-none">{t('Собрать речь', 'Cut the speech')}</h2>
           <p className="mt-4 max-w-sm text-sm text-paper-dim">
             {t(
-              'Паузы, нарезка, субтитры, цвет и звук. Сборка идёт на устройстве через WebCodecs.',
-              'Pauses, cuts, subtitles, color, and sound. The edit runs on the device through WebCodecs.',
+              'Несколько роликов склеиваются по порядку. Паузы вырезаются, речь чуть ускоряется. Без врезок, субтитров и фильтров.',
+              'Several clips are stitched in order. Pauses are cut and the speech speeds up a little. No inserts, subtitles, or filters.',
             )}
           </p>
           <motion.div
@@ -86,8 +86,8 @@ export const HomePage = () => {
             animate={{ y: 0, opacity: 1 }}
           >
             <div className="flex h-full flex-col justify-end bg-panel p-3">
-              <p className="font-display text-2xl leading-none text-acid">{t('слово', 'word')}</p>
-              <p className="mt-2 text-sm text-paper">{t('за словом, в такт речи', 'after word, in time with speech')}</p>
+              <p className="font-display text-2xl leading-none text-acid">{t('пауза', 'pause')}</p>
+              <p className="mt-2 text-sm text-paper">{t('вырезана, речь чуть быстрее', 'cut out, speech a little faster')}</p>
               <div className="mt-4 h-1 w-16 bg-signal" />
             </div>
           </motion.div>
