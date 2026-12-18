@@ -1,3 +1,4 @@
+import { haptic } from '@/utils/haptics'
 import { cx } from '@/utils/helpers'
 
 type FilePickProps = {
@@ -17,6 +18,7 @@ export const FilePick = ({ label, accept, multiple = false, tone = 'acid', class
       tone === 'ghost' && 'text-paper ring-1 ring-line',
       className,
     )}
+    onPointerDown={() => haptic('light')}
   >
     {label}
     <input
@@ -28,7 +30,9 @@ export const FilePick = ({ label, accept, multiple = false, tone = 'acid', class
       onChange={(event) => {
         const files = event.target.files ? [...event.target.files] : []
         event.target.value = ''
-        if (files.length) onFiles(files)
+        if (!files.length) return
+        haptic('success')
+        onFiles(files)
       }}
     />
   </label>

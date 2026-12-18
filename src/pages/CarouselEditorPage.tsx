@@ -30,6 +30,7 @@ import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
+import { haptic } from '@/utils/haptics'
 import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
 import { fontHasCyrillic, isFontKind, isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
 import { EFFECT_EN, STICKER_EN, TEMPLATE_EN, useTemplateFace } from '@/i18n/catalogEn'
@@ -364,15 +365,23 @@ export const CarouselEditorPage = () => {
         const moving = saved.files.some((file) => file.type.startsWith('video/'))
         if (saved.mode === 'needs-tap') {
           setGalleryFiles(saved.files)
+          haptic('success')
           toast(t('Ролик собран из кадров. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is assembled from frames. Tap “Save to gallery” and choose “Save Video”.'))
           return
         }
-        if (saved.mode === 'files') toast(moving ? t('Ролик сохраняется на устройство', 'The clip is saving to the device') : t('Слайды сохраняются картинками по очереди', 'Slides are saving as pictures, one by one'))
-        if (saved.mode === 'shared' && moving) toast.success(t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
+        if (saved.mode === 'files') {
+          haptic('success')
+          toast(moving ? t('Ролик сохраняется на устройство', 'The clip is saving to the device') : t('Слайды сохраняются картинками по очереди', 'Slides are saving as pictures, one by one'))
+        }
+        if (saved.mode === 'shared' && moving) {
+          haptic('success')
+          toast.success(t('Если в меню было «Сохранить видео», ролик уже в галерее.', 'If the menu said “Save Video”, the clip is already in your gallery.'))
+        }
       })
       .catch((error: unknown) => {
         toast.dismiss('carousel-motion')
         if (error instanceof DOMException && error.name === 'AbortError') return
+        haptic('error')
         toast.error(error instanceof Error ? error.message : t('Экспорт не удался', 'Export failed'))
       })
   }
@@ -387,6 +396,7 @@ export const CarouselEditorPage = () => {
     void shareSlideFiles(files, name).then((outcome) => {
       if (outcome === 'cancelled') return
       if (outcome === 'shared') {
+        haptic('success')
         toast.success(
           moving && still
             ? t('Фото и ролики в меню. Для видео выберите «Сохранить видео».', 'Photos and clips are in the menu. For a video, choose “Save Video”.')
@@ -397,13 +407,16 @@ export const CarouselEditorPage = () => {
         return
       }
       if (outcome === 'split') {
+        haptic('success')
         toast.success(t('Фото сохраняются на устройство. В меню для роликов выберите «Сохранить видео».', 'The photos are saving to the device. In the menu, choose “Save Video” for the clips.'))
         return
       }
       if (outcome === 'downloaded') {
+        haptic('success')
         toast(still && moving ? t('Фото и ролики сохраняются на устройство', 'Photos and clips are saving to the device') : t('Слайды сохраняются на устройство', 'The slides are saving to the device'))
         return
       }
+      haptic('error')
       toast.error(t('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
     })
   }
@@ -705,7 +718,7 @@ export const CarouselEditorPage = () => {
         <div className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t border-line bg-ink p-2 lg:hidden">
           <Button tone="paper" onClick={saveDocumentPdf}>{t('Скачать PDF', 'Download PDF')}</Button>
           <Button tone="paper" onClick={savePictures}>{t('Скачать слайды', 'Download slides')}</Button>
-          {galleryFiles && <Button className="col-span-2" onClick={saveToGallery}>{t('Сохранить в галерею', 'Save to gallery')}</Button>}
+          {galleryFiles && <Button className="col-span-2" feel="success" onClick={saveToGallery}>{t('Сохранить в галерею', 'Save to gallery')}</Button>}
           <Button tone="ghost" onClick={() => savePack(slideIndex)}>{t('Скачать этот слайд', 'Download this slide')}</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>{t('Этот слайд JPG', 'This slide JPG')}</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>{t('Сделать рилс', 'Make a Reel')}</Button>
@@ -718,7 +731,7 @@ export const CarouselEditorPage = () => {
           <Button tone="ghost" onClick={() => savePack(slideIndex)}>{t('Скачать этот слайд', 'Download this slide')}</Button>
           <Button tone="ghost" onClick={() => exportAs('jpeg', slideIndex)}>{t('Этот слайд JPG', 'This slide JPG')}</Button>
           <Button tone="ghost" className="col-span-2" onClick={openReel}>{t('Сделать рилс', 'Make a Reel')}</Button>
-          {galleryFiles && <Button className="col-span-2" onClick={saveToGallery}>{t('Сохранить в галерею', 'Save to gallery')}</Button>}
+          {galleryFiles && <Button className="col-span-2" feel="success" onClick={saveToGallery}>{t('Сохранить в галерею', 'Save to gallery')}</Button>}
         </div>
         <p className="mt-3 text-xs text-muted">{t('Нажмите на фото на слайде и выберите другое из галереи. Кадр сменится везде, где стоит это фото. Слайд с видео скачивается роликом без звука. JPG остаётся одним кадром.', 'Tap a photo on the slide and pick another from the gallery. The frame changes everywhere that photo is used. A slide with video downloads as a silent clip. JPG stays one frame.')}</p>
         <div className="mt-4 flex flex-wrap gap-2">

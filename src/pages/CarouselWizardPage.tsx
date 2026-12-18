@@ -17,6 +17,7 @@ import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { assertCarouselVideo, videoFrame } from '@/features/carousel/videoClip'
 import { isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
+import { haptic } from '@/utils/haptics'
 import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
 import type { CarouselDocument } from '@/types/scene'
 
@@ -213,8 +214,10 @@ export const CarouselWizardPage = () => {
         setDrafts(written.texts)
         setDraftSource(written.source)
       }
+      haptic('success')
       setStep(2)
     } catch (error) {
+      haptic('error')
       toast.error(error instanceof Error ? error.message : t('Не удалось прочитать фото', 'Could not read the photo'))
     } finally {
       setBusy(false)
@@ -237,6 +240,7 @@ export const CarouselWizardPage = () => {
         blob: item.file,
       })
     }
+    haptic('success')
     navigate(`/carousel/${record.id}`)
   }
 
@@ -251,7 +255,10 @@ export const CarouselWizardPage = () => {
               key={value}
               type="button"
               className={`border px-3 py-6 text-left ${mode === value ? 'border-acid bg-panel' : 'border-line'}`}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                haptic('selection')
+                setMode(value)
+              }}
             >
               {modeLabel(value)}
             </button>
@@ -276,7 +283,10 @@ export const CarouselWizardPage = () => {
                   aria-selected={chosen}
                   className={`min-w-32 shrink-0 border p-2 text-left ${chosen ? 'border-acid ring-1 ring-acid' : 'border-line'}`}
                   style={{ background: template.palette.bg, color: template.palette.ink }}
-                  onClick={() => setStyleId(template.id)}
+                  onClick={() => {
+                    haptic('selection')
+                    setStyleId(template.id)
+                  }}
                 >
                   <span className="block font-display text-sm leading-tight">{template.side ? '↑ ' : ''}{face(template).name}</span>
                   <span className="mt-1 block text-[11px] leading-snug line-clamp-2 opacity-80">{face(template).blurb}</span>

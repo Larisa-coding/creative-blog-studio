@@ -20,6 +20,7 @@ import { ensureFonts } from '@/services/fonts'
 import { canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
 import type { EditSegment, ReelDocument, ReelSource } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
+import { haptic } from '@/utils/haptics'
 import { asVideoFile, downloadBlob, formatBytes, formatClock, id, readSaveTarget, safeFileName, shareVideoFile } from '@/utils/helpers'
 import { Button } from '@/components/ui'
 
@@ -183,6 +184,7 @@ export const ReelsEditorPage = () => {
       }
     }
     if (sources.length) {
+      haptic('success')
       setGalleryFile(null)
       setDoc({ ...doc, sources: [...doc.sources, ...sources] })
     }
@@ -260,10 +262,14 @@ export const ReelsEditorPage = () => {
         speed: Math.min(1.12, Math.max(current.speed, 1.05)),
       }))
       job.finish()
+      haptic('success')
       toast.success(t('Готово: тишина вырезана, клипы идут подряд.', 'Done: silence is cut, the clips run back to back.'))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
-      else job.fail(error instanceof Error ? error.message : t('Монтаж остановился', 'The edit stopped'))
+      else {
+        haptic('error')
+        job.fail(error instanceof Error ? error.message : t('Монтаж остановился', 'The edit stopped'))
+      }
     }
   }
 
@@ -325,8 +331,10 @@ export const ReelsEditorPage = () => {
         return { ...current, transcript, notes: heard || current.notes, segments, subtitles: true }
       })
       job.finish()
+      haptic(heard ? 'success' : 'medium')
       toast.success(heard ? t('Речь распознана — можно поправить текст ниже', 'Speech recognized — you can fix the text below') : t('Модель отработала, но фраз не нашла', 'The model finished, but found no phrases'))
     } catch (error) {
+      haptic('error')
       job.fail(error instanceof Error ? error.message : t('Распознавание не удалось', 'Recognition failed'))
     }
   }
@@ -435,17 +443,23 @@ export const ReelsEditorPage = () => {
       job.finish()
       if (!phoneGallery) {
         downloadBlob(file, file.name)
+        haptic('success')
         toast.success(t('Видео собрано и сохраняется на устройство', 'The video is assembled and saving to the device'))
         return
       }
       if (file.type === 'video/webm') {
+        haptic('error')
         toast.error(t('Собран WebM. Галерея обычно ждёт MP4 — сохраните файл вручную из превью ниже.', 'Got WebM. Galleries usually want MP4 — save the file from the preview below.'))
         return
       }
+      haptic('success')
       toast.success(t('Видео собрано. Теперь нажмите «Сохранить в галерею».', 'Video assembled. Now tap “Save to gallery”.'))
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') job.finish()
-      else job.fail(error instanceof Error ? error.message : t('Сборка остановилась', 'Assembly stopped'))
+      else {
+        haptic('error')
+        job.fail(error instanceof Error ? error.message : t('Сборка остановилась', 'Assembly stopped'))
+      }
     }
   }
 
@@ -460,9 +474,15 @@ export const ReelsEditorPage = () => {
       return
     }
     const outcome = await shareVideoFile(galleryFile, name)
-    if (outcome === 'shared') toast.success(t('В меню выберите «Сохранить видео» — и рилс будет в галерее.', 'In the menu choose “Save Video” — and the reel lands in your gallery.'))
+    if (outcome === 'shared') {
+      haptic('success')
+      toast.success(t('В меню выберите «Сохранить видео» — и рилс будет в галерее.', 'In the menu choose “Save Video” — and the reel lands in your gallery.'))
+    }
     if (outcome === 'cancelled') return
-    if (outcome === 'blocked') toast.error(t('Меню не открылось. Нажмите «Сохранить в галерею» ещё раз.', 'The menu did not open. Tap “Save to gallery” again.'))
+    if (outcome === 'blocked') {
+      haptic('error')
+      toast.error(t('Меню не открылось. Нажмите «Сохранить в галерею» ещё раз.', 'The menu did not open. Tap “Save to gallery” again.'))
+    }
   }
 
   const lines = useMemo(() => {
@@ -565,7 +585,7 @@ export const ReelsEditorPage = () => {
         </div>
         <div className="mt-3 space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <Button className="shrink-0" onClick={() => setPlaying((value) => !value)}>{playing ? t('Пауза', 'Pause') : t('Превью', 'Preview')}</Button>
+            <Button className="shrink-0" feel="light" onClick={() => setPlaying((value) => !value)}>{playing ? t('Пауза', 'Pause') : t('Превью', 'Preview')}</Button>
             <span className="font-mono text-xs tabular-nums">{formatClock(time)} / {formatClock(duration)}</span>
           </div>
           <input aria-label={t('Позиция', 'Position')} type="range" min={0} max={Math.max(duration, 0.1)} step={0.01} value={Math.min(time, duration)} onChange={(event) => setTime(Number(event.target.value))} className="block w-full" />
@@ -577,6 +597,7 @@ export const ReelsEditorPage = () => {
               type="button"
               className="min-w-16 border border-line px-2 py-3 text-left text-[10px]"
               onClick={() => {
+                haptic('selection')
                 let cursor = 0
                 for (const item of keptSegments(doc.segments)) {
                   if (item.id === segment.id) {
@@ -628,6 +649,7 @@ export const ReelsEditorPage = () => {
                 toast.error(t('Этот стиль в PRO', 'This style is PRO'))
                 return
               }
+              haptic('selection')
               update((current) => ({ ...current, subtitleStyle: event.target.value, subtitles: true }))
             }}
           >
@@ -660,11 +682,11 @@ export const ReelsEditorPage = () => {
           update((current) => ({ ...current, segments, inserts: false }))
           toast(t(`Склеено: ${segments.length}. Дальше можно убрать тишину и добавить субтитры.`, `Stitched: ${segments.length}. Next you can cut silence and add captions.`))
         }}>{t('Склеить ролики', 'Stitch clips')}</Button>
-        <Button onClick={() => void cutPauses()}>{t('Убрать тишину', 'Cut silence')}</Button>
+        <Button feel="medium" onClick={() => void cutPauses()}>{t('Убрать тишину', 'Cut silence')}</Button>
         {job.running && <p className="text-xs text-acid" role="status">{job.label}</p>}
-        <Button tone="paper" onClick={() => void assembleVideo()}>{t('Собрать видео', 'Assemble video')}</Button>
+        <Button tone="paper" feel="medium" onClick={() => void assembleVideo()}>{t('Собрать видео', 'Assemble video')}</Button>
         {phoneGallery && galleryFile && galleryFile.type !== 'video/webm' && (
-          <Button tone="signal" onClick={() => void saveToGallery()}>{t('Сохранить в галерею', 'Save to gallery')}</Button>
+          <Button tone="signal" feel="success" onClick={() => void saveToGallery()}>{t('Сохранить в галерею', 'Save to gallery')}</Button>
         )}
         {phoneGallery && (
           <p className="text-xs text-muted">{t('Сначала «Собрать видео» (кадры склеиваются на телефоне), потом «Сохранить в галерею» → «Сохранить видео».', 'First “Assemble video” (frames stitch on the phone), then “Save to gallery” → “Save Video”.')}</p>
