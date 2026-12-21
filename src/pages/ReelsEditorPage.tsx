@@ -14,6 +14,7 @@ import { readMonoAudio } from '@/engines/media/probe'
 import { buildEditSegments, keptSegments, mapOutputTime, moveSegment, outputDuration, stitchSources } from '@/engines/rendering/plan'
 import { normalizeReel } from '@/features/reels/document'
 import { ensureFonts } from '@/services/fonts'
+import { usePlan } from '@/features/subscription/account'
 import { entitlementsFor } from '@/features/subscription/entitlements'
 import type { EditSegment, ReelDocument, ReelSource } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
@@ -34,7 +35,7 @@ export const ReelsEditorPage = () => {
   const [time, setTime] = useState(0)
   const videoRef = useRef<HTMLVideoElement>(null)
   const job = useJobStore()
-  const entitlements = entitlementsFor('free')
+  const entitlements = entitlementsFor(usePlan())
   const t = useTr()
 
   useEffect(() => {

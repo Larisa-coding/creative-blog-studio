@@ -12,6 +12,7 @@ import { draftCarousels, type DraftSource } from '@/features/carousel/draftText'
 import { proposeCarousels, type CarouselProposal } from '@/features/carousel/variants'
 import { exportCarousel, savePdf, saveSlidePictures } from '@/features/carousel/exportSlides'
 import { SlideStage } from '@/features/carousel/SlideStage'
+import { usePlan } from '@/features/subscription/account'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { createProject, putAsset } from '@/database/projects'
 import { FilePick } from '@/components/FilePick'
@@ -77,7 +78,8 @@ export const CarouselWizardPage = () => {
     }
     toast.error(tr('Меню сохранения не открылось. Нажмите кнопку ещё раз.', 'The save menu did not open. Tap the button again.'))
   }
-  const entitlements = entitlementsFor('free')
+  const plan = usePlan()
+  const entitlements = entitlementsFor(plan)
   const dropzone = useDropzone({
     accept: { 'image/*': [], 'video/mp4': [], 'video/webm': [], 'video/quicktime': [] },
     maxFiles: mode === 'image' ? 1 : 12,
@@ -86,10 +88,14 @@ export const CarouselWizardPage = () => {
     onDrop: (accepted) => setFiles(mode === 'image' ? accepted.slice(0, 1) : accepted.slice(0, 12)),
   })
 
-  const requestedTemplate = TEMPLATES.some((item) => item.id === params.get('template') && canUseTemplate(item.id, entitlementsFor('free')))
-    ? params.get('template') ?? ''
-    : ''
-  const [styleId, setStyleId] = useState(requestedTemplate || TEMPLATES.find((item) => canUseTemplate(item.id, entitlementsFor('free')))?.id || TEMPLATES[0]!.id)
+  const requestedId = params.get('template') ?? ''
+  const requestedTemplate = TEMPLATES.some((item) => item.id === requestedId && canUseTemplate(item.id, entitlements)) ? requestedId : ''
+  const lockedTemplate = TEMPLATES.find((item) => item.id === requestedId && !canUseTemplate(item.id, entitlements)) ?? null
+  const [styleId, setStyleId] = useState(requestedTemplate || TEMPLATES.find((item) => canUseTemplate(item.id, entitlements))?.id || TEMPLATES[0]!.id)
+  const styleChoices = [
+    ...TEMPLATES.filter((item) => item.id === styleId && canUseTemplate(item.id, entitlements)),
+    ...TEMPLATES.filter((item) => item.id !== styleId && canUseTemplate(item.id, entitlements)),
+  ]
 
   useEffect(() => {
     return () => {
@@ -242,8 +248,13 @@ export const CarouselWizardPage = () => {
       {(step === 1 || step === 2) && mode !== 'blank' && (
         <div className="mt-6">
           <p className="text-xs text-muted">{t('Стиль. Генерация соберёт именно его, а не первые шаблоны из списка.', 'Style. Generation uses this one, not the first templates in the list.')}</p>
+          {lockedTemplate && (
+            <p className="mt-2 text-xs text-signal" role="status">
+              {t(`«${lockedTemplate.name}» — шаблон PRO. Войдите в настройках с почтой оплаченного аккаунта, иначе мастер ставит первый бесплатный стиль.`, `“${face(lockedTemplate).name}” is a PRO template. Sign in from Settings with a paid account, otherwise the wizard uses the first free style.`)}
+            </p>
+          )}
           <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label={t('Стиль карусели', 'Carousel style')}>
-            {TEMPLATES.filter((item) => canUseTemplate(item.id, entitlements)).map((template) => {
+            {styleChoices.map((template) => {
               const chosen = styleId === template.id
               return (
                 <button
