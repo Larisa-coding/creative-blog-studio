@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDropzone } from 'react-dropzone'
 import { toast } from 'sonner'
 import { TEMPLATES, templateById } from '@/features/carousel/catalog'
-import { buildDocument } from '@/features/carousel/buildDocument'
 import { extractPalette, type Swatch } from '@/features/carousel/colors'
 import { FORMATS } from '@/features/carousel/formats'
 import { FORMAT_EN, useTemplateFace } from '@/i18n/catalogEn'
@@ -19,17 +18,30 @@ import { FilePick } from '@/components/FilePick'
 import { Button, FieldLabel, TextArea, TextInput } from '@/components/ui'
 import { assertCarouselVideo, videoFrame } from '@/features/carousel/videoClip'
 import { isImageKind, isVideoKind, sniffBytes } from '@/utils/sniff'
+import { haptic } from '@/utils/haptics'
 import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
 import type { CarouselDocument } from '@/types/scene'
 
 type Prepared = { assetId: string; file: File; kind: 'image' | 'video' }
 
-const modes = ['text', 'image', 'images', 'blank', 'template'] as const
+const modes = ['text', 'image', 'images', 'template'] as const
+
+const firstAllowedStyle = (plan: ReturnType<typeof entitlementsFor>['plan']) =>
+  TEMPLATES.find((item) => canUseTemplate(item.id, entitlementsFor(plan)))?.id || TEMPLATES[0]!.id
+
+const readStyleFromParams = (raw: string | null, plan: ReturnType<typeof entitlementsFor>['plan']): string => {
+  const entitlements = entitlementsFor(plan)
+  if (!raw) return firstAllowedStyle(plan)
+  if (!TEMPLATES.some((item) => item.id === raw)) return firstAllowedStyle(plan)
+  if (!canUseTemplate(raw, entitlements)) return firstAllowedStyle(plan)
+  return raw
+}
 
 export const CarouselWizardPage = () => {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const [step, setStep] = useState(0)
+  const templateParam = params.get('template')
+  const [step, setStep] = useState(() => (templateParam ? 1 : 0))
   const [mode, setMode] = useState<(typeof modes)[number]>('text')
   const t = useTr()
   const locale = useLocale()
@@ -38,7 +50,6 @@ export const CarouselWizardPage = () => {
     if (value === 'text') return t('Из темы', 'From a topic')
     if (value === 'image') return t('Из фото', 'From a photo')
     if (value === 'images') return t('Из нескольких', 'From several')
-    if (value === 'blank') return t('Пустой', 'Blank')
     return t('Свой текст', 'Your text')
   }
   const [topic, setTopic] = useState('')
@@ -88,14 +99,38 @@ export const CarouselWizardPage = () => {
     onDrop: (accepted) => setFiles(mode === 'image' ? accepted.slice(0, 1) : accepted.slice(0, 12)),
   })
 
-  const requestedId = params.get('template') ?? ''
-  const requestedTemplate = TEMPLATES.some((item) => item.id === requestedId && canUseTemplate(item.id, entitlements)) ? requestedId : ''
+  const requestedId = templateParam ?? ''
   const lockedTemplate = TEMPLATES.find((item) => item.id === requestedId && !canUseTemplate(item.id, entitlements)) ?? null
-  const [styleId, setStyleId] = useState(requestedTemplate || TEMPLATES.find((item) => canUseTemplate(item.id, entitlements))?.id || TEMPLATES[0]!.id)
+  const [styleId, setStyleId] = useState(() => readStyleFromParams(templateParam, plan))
+  const styleRow = useRef<HTMLDivElement>(null)
   const styleChoices = [
     ...TEMPLATES.filter((item) => item.id === styleId && canUseTemplate(item.id, entitlements)),
     ...TEMPLATES.filter((item) => item.id !== styleId && canUseTemplate(item.id, entitlements)),
   ]
+
+  const appliedTemplate = useRef<string | null>(null)
+  useEffect(() => {
+    setStyleId((current) => {
+      if (templateParam && appliedTemplate.current !== templateParam) return readStyleFromParams(templateParam, plan)
+      if (canUseTemplate(current, entitlementsFor(plan))) return current
+      return firstAllowedStyle(plan)
+    })
+    if (!templateParam || appliedTemplate.current === templateParam) return
+    appliedTemplate.current = templateParam
+    setStep((current) => (current === 0 ? 1 : current))
+    const locked = TEMPLATES.find((item) => item.id === templateParam && !canUseTemplate(item.id, entitlementsFor(plan)))
+    if (locked) {
+      toast.error(tr(`«${face(locked).name}» — шаблон PRO. Войдите в настройках с почтой владельца, иначе мастер ставит первый доступный стиль.`, `“${face(locked).name}” is a PRO template. Sign in from Settings with the owner email, otherwise the wizard uses the first available style.`))
+    }
+  }, [templateParam, plan, face])
+
+  useEffect(() => {
+    if (step !== 1 && step !== 2) return
+    const row = styleRow.current
+    if (!row) return
+    const chosen = row.querySelector<HTMLElement>('[aria-selected="true"]')
+    chosen?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [styleId, step])
 
   useEffect(() => {
     return () => {
@@ -108,9 +143,10 @@ export const CarouselWizardPage = () => {
   const width = Math.min(2160, Math.max(320, size.width))
   const height = Math.min(2160, Math.max(320, size.height))
   const wantsPhoto = mode === 'image' || mode === 'images'
+  const styleName = face(templateById(styleId)).name
 
   const proposals = useMemo(() => {
-    if (step !== 2 || mode === 'blank') return []
+    if (step !== 2) return []
     return proposeCarousels({
       topic,
       keywords,
@@ -133,12 +169,16 @@ export const CarouselWizardPage = () => {
       toast.error(t('Сначала добавьте фото', 'Add a photo first'))
       return
     }
-    if (mode !== 'blank' && mode !== 'template' && !topic.trim() && !keywords.trim()) {
+    if (mode !== 'template' && !topic.trim() && !keywords.trim()) {
       toast.error(t('Напишите тему или несколько слов', 'Write a topic or a few words'))
       return
     }
     if (mode === 'template' && !raw.trim()) {
       toast.error(t('Вставьте свой текст или вернитесь к режиму «Из темы»', 'Paste your text, or go back to “From a topic”'))
+      return
+    }
+    if (!canUseTemplate(styleId, entitlements)) {
+      toast.error(t('Выберите бесплатный стиль выше', 'Pick a free style above'))
       return
     }
     setBusy(true)
@@ -188,24 +228,14 @@ export const CarouselWizardPage = () => {
         setDrafts(written.texts)
         setDraftSource(written.source)
       }
+      haptic('success')
       setStep(2)
     } catch (error) {
+      haptic('error')
       toast.error(error instanceof Error ? error.message : t('Не удалось прочитать фото', 'Could not read the photo'))
     } finally {
       setBusy(false)
     }
-  }
-
-  const openBlank = async () => {
-    const document = buildDocument({
-      formatId,
-      width,
-      height,
-      templateId: styleId,
-      raw: `# ${t('Новый слайд', 'New slide')}\n\n${t('Добавьте текст.', 'Add text.')}`,
-    })
-    const record = await createProject({ name: t('Карусель', 'Carousel'), kind: 'carousel', document })
-    navigate(`/carousel/${record.id}`)
   }
 
   const openProposal = async (proposal: CarouselProposal) => {
@@ -224,6 +254,7 @@ export const CarouselWizardPage = () => {
         blob: item.file,
       })
     }
+    haptic('success')
     navigate(`/carousel/${record.id}`)
   }
 
@@ -232,28 +263,35 @@ export const CarouselWizardPage = () => {
       <p className="font-mono text-[11px] tracking-[0.18em] text-acid">{t('МАСТЕР', 'WIZARD')} / 0{step + 1}</p>
       <h1 className="font-display text-4xl">{step === 2 ? t('Готовые варианты', 'Finished options') : t('Новая карусель', 'New carousel')}</h1>
       {step === 0 && (
-        <div className="mt-6 grid gap-3 md:grid-cols-5">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
           {modes.map((value) => (
             <button
               key={value}
               type="button"
               className={`border px-3 py-6 text-left ${mode === value ? 'border-acid bg-panel' : 'border-line'}`}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                haptic('selection')
+                setMode(value)
+              }}
             >
               {modeLabel(value)}
             </button>
           ))}
         </div>
       )}
-      {(step === 1 || step === 2) && mode !== 'blank' && (
+      {(step === 1 || step === 2) && (
         <div className="mt-6">
-          <p className="text-xs text-muted">{t('Стиль. Генерация соберёт именно его, а не первые шаблоны из списка.', 'Style. Generation uses this one, not the first templates in the list.')}</p>
+          <p className="text-xs text-muted">
+            {t('Стиль: ', 'Style: ')}
+            <span className="text-acid">{styleName}</span>
+            {t('. Все варианты будут в нём.', '. Every option will use it.')}
+          </p>
           {lockedTemplate && (
             <p className="mt-2 text-xs text-signal" role="status">
-              {t(`«${lockedTemplate.name}» — шаблон PRO. Войдите в настройках с почтой оплаченного аккаунта, иначе мастер ставит первый бесплатный стиль.`, `“${face(lockedTemplate).name}” is a PRO template. Sign in from Settings with a paid account, otherwise the wizard uses the first free style.`)}
+              {t(`«${face(lockedTemplate).name}» — шаблон PRO. Войдите в настройках с почтой владельца, иначе мастер ставит первый доступный стиль.`, `“${face(lockedTemplate).name}” is a PRO template. Sign in from Settings with the owner email, otherwise the wizard uses the first available style.`)}
             </p>
           )}
-          <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label={t('Стиль карусели', 'Carousel style')}>
+          <div ref={styleRow} className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1" role="listbox" aria-label={t('Стиль карусели', 'Carousel style')}>
             {styleChoices.map((template) => {
               const chosen = styleId === template.id
               return (
@@ -262,9 +300,12 @@ export const CarouselWizardPage = () => {
                   type="button"
                   role="option"
                   aria-selected={chosen}
-                  className={`min-w-32 shrink-0 border p-2 text-left ${chosen ? 'border-acid' : 'border-line'}`}
+                  className={`min-w-32 shrink-0 border p-2 text-left ${chosen ? 'border-acid ring-1 ring-acid' : 'border-line'}`}
                   style={{ background: template.palette.bg, color: template.palette.ink }}
-                  onClick={() => setStyleId(template.id)}
+                  onClick={() => {
+                    haptic('selection')
+                    setStyleId(template.id)
+                  }}
                 >
                   <span className="block font-display text-sm leading-tight">{template.side ? '↑ ' : ''}{face(template).name}</span>
                   <span className="mt-1 block text-[11px] leading-snug line-clamp-2 opacity-80">{face(template).blurb}</span>
@@ -274,7 +315,7 @@ export const CarouselWizardPage = () => {
           </div>
         </div>
       )}
-      {step === 1 && mode !== 'blank' && (
+      {step === 1 && (
         <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_1fr]">
           <div className="space-y-3">
             {mode !== 'template' && (
@@ -324,11 +365,10 @@ export const CarouselWizardPage = () => {
           )}
         </div>
       )}
-      {step === 1 && mode === 'blank' && <p className="mt-6 max-w-lg text-sm text-muted">{t('Пустой холст без текста и фото. Автосборку можно запустить из других режимов.', 'An empty canvas with no text and no photo. Auto-build is available from the other modes.')}</p>}
-      {step === 2 && mode !== 'blank' && (
+      {step === 2 && (
         <div className="mt-6 space-y-4">
           <p className="text-sm text-muted">
-            {t('По теме', 'On the topic')} «{topic.trim() || t('ваш материал', 'your material')}». {t('Все карточки уже в стиле', 'Every card is already in the style')} «{face(templateById(styleId)).name}». {mode === 'template' ? t('Ваш текст разложен в этом стиле.', 'Your text is laid out in this style.') : t('Меняется только подача: крючок, шаги или список.', 'Only the angle changes: hook, steps, or list.')}{' '}
+            {t('По теме', 'On the topic')} «{topic.trim() || t('ваш материал', 'your material')}». {t('Стиль', 'Style')} «{styleName}». {mode === 'template' ? t('Ваш текст разложен в этом стиле.', 'Your text is laid out in this style.') : t('Меняется только подача: крючок, шаги или список — макет один и тот же.', 'Only the angle changes: hook, steps, or list — the layout stays the same.')}{' '}
             {draftSource === 'model' ? t('Текст написала бесплатная модель. Ушли только тема и слова, фото осталось на телефоне.', 'A free model wrote the text. Only the topic and the words left the phone. The photo stayed.') : mode === 'template' ? '' : t('Сеть модели не ответила, текст собран на устройстве обычными фразами.', 'The model network did not answer, so the text was written on the device in plain sentences.')}
           </p>
           <div className="flex gap-2 overflow-x-auto">
@@ -347,9 +387,13 @@ export const CarouselWizardPage = () => {
             {proposals.map((proposal) => (
               <article key={proposal.id} className="border border-line bg-graphite p-3">
                 <ProposalPreview document={proposal.document} imageSources={urls} />
-                <p className="mt-3 font-display text-lg">{templateById(proposal.templateId).side ? '↑ ' : ''}{proposal.name}</p>
-                <p className="text-xs leading-snug text-paper-dim">{face(templateById(proposal.templateId)).blurb}</p>
-                <p className="text-[11px] text-muted">{proposal.note}</p>
+                <p className="mt-3 font-display text-lg">{proposal.note}</p>
+                <p className="text-xs leading-snug text-paper-dim">
+                  {templateById(proposal.templateId).side ? '↑ ' : ''}
+                  {face(templateById(proposal.templateId)).name}
+                  {' · '}
+                  {face(templateById(proposal.templateId)).blurb}
+                </p>
                 <Button className="mt-3 w-full" onClick={() => void openProposal(proposal).catch((error: unknown) => toast.error(error instanceof Error ? error.message : t('Не удалось открыть', 'Could not open')))}>
                   {t('Править эту', 'Edit this one')}
                 </Button>
@@ -381,12 +425,7 @@ export const CarouselWizardPage = () => {
           </Button>
         )}
         {step === 0 && <Button onClick={() => setStep(1)}>{t('Дальше', 'Next')}</Button>}
-        {step === 1 && mode === 'blank' && (
-          <Button onClick={() => void openBlank().catch((error: unknown) => toast.error(error instanceof Error ? error.message : t('Не удалось создать', 'Could not create')))}>
-            {t('Пустой холст', 'Empty canvas')}
-          </Button>
-        )}
-        {step === 1 && mode !== 'blank' && (
+        {step === 1 && (
           <Button disabled={busy} onClick={() => void prepare()}>
             {busy ? t('Пишем текст…', 'Writing the text…') : t('Собрать варианты', 'Build options')}
           </Button>
@@ -419,7 +458,7 @@ const saveProposalPictures = async (
     const moving = saved.files.some((file) => file.type.startsWith('video/'))
     if (saved.mode === 'needs-tap') {
       onReady?.(saved.files)
-      toast(tr('Ролик готов. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is ready. Tap “Save to gallery” and choose “Save Video”.'))
+      toast(tr('Ролик собран из кадров. Нажмите «Сохранить в галерею» и выберите «Сохранить видео».', 'The clip is assembled from frames. Tap “Save to gallery” and choose “Save Video”.'))
       return
     }
     if (saved.mode === 'files') toast(moving ? tr('Ролик сохраняется на устройство', 'The clip is saving to the device') : tr('Слайды сохраняются картинками по очереди', 'Slides are saving as pictures, one by one'))
