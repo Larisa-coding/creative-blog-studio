@@ -17,6 +17,7 @@ import { SUBTITLE_STYLES, layoutSubtitle } from '@/engines/rendering/subtitles'
 import { ASR_MODELS, transcribePcm, type AsrSize } from '@/engines/transcription/transcribe'
 import { normalizeReel } from '@/features/reels/document'
 import { ensureFonts } from '@/services/fonts'
+import { usePlan } from '@/features/subscription/account'
 import { canUseSubtitle, entitlementsFor } from '@/features/subscription/entitlements'
 import type { EditSegment, ReelDocument, ReelSource } from '@/types/reel'
 import { useJobStore } from '@/stores/jobStore'
@@ -25,8 +26,6 @@ import { asVideoFile, downloadBlob, formatBytes, formatClock, id, readSaveTarget
 import { Button } from '@/components/ui'
 
 const MAX_SOURCE_SECONDS = 6 * 60
-
-const FREE_STYLES = SUBTITLE_STYLES.filter((style) => !style.pro)
 
 export const ReelsEditorPage = () => {
   const { projectId = '' } = useParams()
@@ -42,7 +41,7 @@ export const ReelsEditorPage = () => {
   const [model, setModel] = useState<AsrSize>('tiny')
   const videoRef = useRef<HTMLVideoElement>(null)
   const job = useJobStore()
-  const entitlements = entitlementsFor('free')
+  const entitlements = entitlementsFor(usePlan())
   const t = useTr()
   const phoneGallery = readSaveTarget() === 'gallery'
 
@@ -653,8 +652,11 @@ export const ReelsEditorPage = () => {
               update((current) => ({ ...current, subtitleStyle: event.target.value, subtitles: true }))
             }}
           >
-            {FREE_STYLES.map((item) => (
-              <option key={item.id} value={item.id}>{t(item.name, SUBTITLE_EN[item.id] ?? item.name)}</option>
+            {SUBTITLE_STYLES.filter((item) => canUseSubtitle(item.id, entitlements) || item.pro).map((item) => (
+              <option key={item.id} value={item.id}>
+                {t(item.name, SUBTITLE_EN[item.id] ?? item.name)}
+                {item.pro && !canUseSubtitle(item.id, entitlements) ? ' · PRO' : ''}
+              </option>
             ))}
           </select>
         </label>

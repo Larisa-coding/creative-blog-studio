@@ -5,6 +5,7 @@ import { TEMPLATES } from '@/features/carousel/catalog'
 import { listProjects, storageEstimate, type ProjectSummary } from '@/database/projects'
 import { useTemplateFace } from '@/i18n/catalogEn'
 import { useTr } from '@/i18n/locale'
+import { usePlan } from '@/features/subscription/account'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import { formatBytes } from '@/utils/helpers'
 
@@ -21,8 +22,8 @@ export const HomePage = () => {
   const reels = projects.filter((project) => project.kind === 'reel').slice(0, 3)
   const t = useTr()
   const face = useTemplateFace()
-  const entitlements = entitlementsFor('free')
-  const freeTemplates = TEMPLATES.filter((template) => canUseTemplate(template.id, entitlements))
+  const entitlements = entitlementsFor(usePlan())
+  const homeTemplates = TEMPLATES.filter((template) => canUseTemplate(template.id, entitlements) || template.pro)
 
   return (
     <div>
@@ -42,7 +43,7 @@ export const HomePage = () => {
         </p>
       </section>
       <section className="grid lg:grid-cols-[1.2fr_0.8fr]">
-        <article className="bg-paper px-4 py-8 text-ink md:px-8">
+        <article className="order-1 bg-paper px-4 py-8 text-ink md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-signal">CAROUSEL STUDIO</p>
           <h2 className="mt-3 font-display text-4xl leading-none">{t('Слайды с характером', 'Slides with a point of view')}</h2>
           <p className="mt-4 max-w-md text-sm">
@@ -52,7 +53,7 @@ export const HomePage = () => {
             )}
           </p>
           <div className="mt-6 flex gap-3">
-            {freeTemplates.slice(0, 3).map((template, index) => (
+            {homeTemplates.slice(0, 3).map((template, index) => (
               <div
                 key={template.id}
                 className="relative h-40 w-28 border border-ink p-3"
@@ -82,28 +83,32 @@ export const HomePage = () => {
             </div>
             <p className="mt-2 text-sm text-ink/70">{t('Выбери стиль — соберём карусель именно в нём.', 'Pick a style — we build the carousel in that look.')}</p>
             <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto pb-2">
-              {freeTemplates.map((template) => (
-                <Link
-                  key={template.id}
-                  to={`/carousel/new?template=${template.id}`}
-                  className="min-w-36 border border-ink/25 p-3"
-                  style={{ background: template.palette.bg, color: template.palette.ink }}
-                >
-                  <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
-                  <span className="mt-4 block font-display text-sm leading-tight">
-                    {template.side ? <span aria-hidden="true">↑ </span> : null}
-                    {face(template).name}
-                  </span>
-                  <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
-                  <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
-                    {template.category}
-                  </span>
-                </Link>
-              ))}
+              {homeTemplates.map((template) => {
+                const locked = !canUseTemplate(template.id, entitlements)
+                return (
+                  <Link
+                    key={template.id}
+                    to={`/carousel/new?template=${template.id}`}
+                    className="min-w-36 border border-ink/25 p-3"
+                    style={{ background: template.palette.bg, color: template.palette.ink }}
+                  >
+                    <span className="block h-2 w-8" style={{ background: template.palette.accent }} />
+                    <span className="mt-4 block font-display text-sm leading-tight">
+                      {template.side ? <span aria-hidden="true">↑ </span> : null}
+                      {face(template).name}
+                    </span>
+                    <span className="mt-1 block text-[11px] leading-snug line-clamp-3 opacity-80">{face(template).blurb}</span>
+                    <span className="mt-2 block font-mono text-[10px] tracking-widest uppercase opacity-70">
+                      {template.category}
+                      {locked ? ' · PRO' : ''}
+                    </span>
+                  </Link>
+                )
+              })}
             </div>
           </div>
         </article>
-        <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
+        <article className="relative order-3 overflow-hidden bg-graphite px-4 py-8 md:px-8 lg:order-2">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
           <h2 className="mt-3 font-display text-4xl leading-none">{t('Создай свой рилс', 'Make your reel')}</h2>
           <p className="mt-4 max-w-sm text-sm text-paper-dim">
