@@ -28,6 +28,7 @@ import { SlideStage } from '@/features/carousel/SlideStage'
 import { slideCopy, sourceToRaw } from '@/features/carousel/splitText'
 import { emptyReel } from '@/features/reels/document'
 import { FONT_LIBRARY } from '@/services/fonts'
+import { usePlan } from '@/features/subscription/account'
 import { canUseTemplate, entitlementsFor } from '@/features/subscription/entitlements'
 import type { CarouselDocument, SceneObject, ShapeObject, StickerName, TextObject } from '@/types/scene'
 import { downloadBlob, id, safeFileName, shareSlideFiles } from '@/utils/helpers'
@@ -66,7 +67,7 @@ export const CarouselEditorPage = () => {
   const [quality, setQuality] = useState(0.92)
   const [editing, setEditing] = useState<string | null>(null)
   const [picker, setPicker] = useState<'shape' | 'sticker' | null>(null)
-  const entitlements = entitlementsFor('free')
+  const entitlements = entitlementsFor(usePlan())
   const t = useTr()
   const locale = useLocale()
   const face = useTemplateFace()

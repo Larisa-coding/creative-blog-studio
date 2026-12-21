@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getSettings, saveSettings, storageEstimate } from '@/database/projects'
 import type { AppSettings } from '@/types/project'
 import { Button } from '@/components/ui'
+import { clearAccount, saveAccount, useAccount } from '@/features/subscription/account'
 import { PRICE_NOTES } from '@/features/subscription/entitlements'
 import { useTr } from '@/i18n/locale'
 import { formatBytes } from '@/utils/helpers'
@@ -11,6 +12,8 @@ export const SettingsPage = () => {
   const [storage, setStorage] = useState<{ usage: number; quota: number } | null>(null)
   const [cloudflare, setCloudflare] = useState('')
   const [checking, setChecking] = useState(false)
+  const account = useAccount()
+  const [email, setEmail] = useState(account?.email ?? '')
 
   useEffect(() => {
     void getSettings().then(setSettings)
@@ -84,7 +87,46 @@ export const SettingsPage = () => {
       </section>
       <section className="mt-4 border border-line p-4">
         <h2 className="font-display text-xl">{t('Тариф', 'Plan')}</h2>
-        <p className="mt-2 text-sm">{t('Сейчас активен бесплатный тариф. PRO не включается локальным флагом.', 'The free plan is active. PRO is not turned on by a local flag.')}</p>
+        <p className="mt-2 text-sm">
+          {account?.plan === 'pro'
+            ? t(`Вошли как ${account.email}. На этом устройстве открыт PRO: все шаблоны и экспорт без знака.`, `Signed in as ${account.email}. PRO is open on this device: every template, and export without the mark.`)
+            : account
+              ? t(`Вошли как ${account.email}. Тариф бесплатный.`, `Signed in as ${account.email}. The plan is free.`)
+              : t('Сейчас активен бесплатный тариф. Почта запоминается на этом устройстве.', 'The free plan is active. The email is remembered on this device.')}
+        </p>
+        <label className="mt-4 block text-sm">
+          {t('Почта', 'Email')}
+          <input
+            className="mt-1 w-full border border-line bg-ink px-3 py-2"
+            type="email"
+            autoComplete="email"
+            aria-label={t('Почта', 'Email')}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
+        <div className="mt-3 flex gap-2">
+          <Button
+            onClick={() => {
+              const saved = saveAccount(email)
+              if (!saved) return
+              setEmail(saved.email)
+            }}
+          >
+            {t('Войти', 'Sign in')}
+          </Button>
+          {account && (
+            <Button
+              tone="ghost"
+              onClick={() => {
+                clearAccount()
+                setEmail('')
+              }}
+            >
+              {t('Выйти', 'Sign out')}
+            </Button>
+          )}
+        </div>
         <ul className="mt-3 space-y-1 text-sm text-paper-dim">
           <li>{t('Бесплатно: часть шаблонов, базовые субтитры и цветокор, один автомонтаж в день, знак на видео.', 'Free: some templates, basic subtitles and color, one auto-edit a day, a mark on the video.')}</li>
           <li>{t('PRO, когда появится проверка оплаты: полный каталог, экспорт без знака, больше лимитов.', 'PRO, once payment can be checked: the full catalog, export without the mark, higher limits.')}</li>

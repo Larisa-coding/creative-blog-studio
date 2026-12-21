@@ -39,7 +39,7 @@ export const HomePage = () => {
         </p>
       </section>
       <section className="grid lg:grid-cols-[1.2fr_0.8fr]">
-        <article className="bg-paper px-4 py-8 text-ink md:px-8">
+        <article className="order-1 bg-paper px-4 py-8 text-ink md:px-8">
           <p className="font-mono text-[11px] tracking-[0.18em] text-signal">CAROUSEL STUDIO</p>
           <h2 className="mt-3 font-display text-4xl leading-none">{t('Слайды с характером', 'Slides with a point of view')}</h2>
           <p className="mt-4 max-w-md text-sm">
@@ -71,7 +71,7 @@ export const HomePage = () => {
           </Link>
           <Recent items={carousels} empty={t('Каруселей пока нет.', 'No carousels yet.')} recent={t('Последние', 'Recent')} />
         </article>
-        <article className="relative overflow-hidden bg-graphite px-4 py-8 md:px-8">
+        <article className="relative order-3 overflow-hidden bg-graphite px-4 py-8 md:px-8 lg:order-2">
           <p className="font-mono text-[11px] tracking-[0.18em] text-acid">REELS STUDIO</p>
           <h2 className="mt-3 font-display text-4xl leading-none">{t('Собрать речь', 'Cut the speech')}</h2>
           <p className="mt-4 max-w-sm text-sm text-paper-dim">
@@ -96,8 +96,7 @@ export const HomePage = () => {
           </Link>
           <Recent items={reels} empty={t('Видеопроектов пока нет.', 'No video projects yet.')} recent={t('Последние', 'Recent')} light />
         </article>
-      </section>
-      <section className="border-t border-line px-4 py-8 md:px-8">
+        <section className="order-2 border-t border-line px-4 py-8 md:px-8 lg:order-3 lg:col-span-2">
         <div className="flex items-end justify-between gap-4">
           <h2 className="font-display text-2xl">{t('Шаблоны', 'Templates')}</h2>
           <Link to="/carousel/new" className="text-sm text-acid">
@@ -125,6 +124,7 @@ export const HomePage = () => {
             </Link>
           ))}
         </div>
+        </section>
       </section>
       <footer className="grid gap-3 border-t border-line px-4 py-6 text-sm text-muted md:grid-cols-3 md:px-8">
         <p>{t('Локальное хранилище:', 'Local storage:')} {storage ? `${formatBytes(storage.usage)} ${t('из', 'of')} ${formatBytes(storage.quota)}` : t('считаем…', 'counting…')}</p>
